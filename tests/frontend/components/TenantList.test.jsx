@@ -3,6 +3,7 @@ import React from 'react';
 import axios from 'axios';
 import { renderWithProviders, screen, fireEvent, waitFor, within } from '../test-utils';
 import TenantList from '@/modules/tenants/TenantList';
+import { animatedRowSx } from '@/Components/tableMotion';
 
 const mockApi = vi.hoisted(() => ({
   get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn(),
@@ -139,5 +140,68 @@ describe('TenantList', () => {
     expect(await screen.findByText('Failed to fetch tenants')).toBeInTheDocument();
     expect(toast.error).toHaveBeenCalledWith('Failed to fetch tenants');
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  });
+
+  test('a deleted tenant exits to the left after the confirmed mutation', async () => {
+    useAuthContextMock.mockReturnValue({ permissions: ['view tenants', 'delete tenants'] });
+    const applyDelete = (tenant, apply) => apply(tenant);
+
+    renderWithProviders(<TenantList onDelete={applyDelete} />);
+
+    const row = (await screen.findByText('Acme Corp')).closest('tr');
+    fireEvent.click(within(row).getByTestId('tenant-row-action-delete'));
+
+    await waitFor(() => expect(row).toHaveAttribute('data-row-phase', 'deleting'));
+    expect(document.head.textContent).toContain('tableRowDeleteLeft');
+    expect(document.head.textContent).toContain('translateX(-12px)');
+    expect(animatedRowSx('deleting')['@media (prefers-reduced-motion: reduce)'].animation)
+      .toContain('tableRowFadeOut');
+  });
+
+  test('a restored tenant enters from the right and stays within the page size', async () => {
+    useAuthContextMock.mockReturnValue({ permissions: ['view tenants', 'restore tenants'] });
+    const pageRows = Array.from({ length: 5 }, (_, index) => ({
+      ...deletedRow,
+      id: 90 + index,
+      name: `Deleted ${index}`,
+    }));
+    mockApi.get.mockResolvedValue({ data: { tenants: pageRows, total: pageRows.length } });
+    const applyRestore = (tenant, apply) => apply(tenant);
+
+    renderWithProviders(<TenantList onRestore={applyRestore} initialShowDeleted />);
+
+    const row = (await screen.findByText('Deleted 4')).closest('tr');
+    fireEvent.click(within(row).getByTestId('tenant-row-action-restore'));
+
+    await waitFor(() => expect(row).toHaveAttribute('data-row-phase', 'restoring'));
+    expect(document.head.textContent).toContain('tableRowRestoreRight');
+    expect(document.head.textContent).toContain('translateX(12px)');
+    expect(screen.getByText('Deleted 4')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Deleted 0')).not.toBeInTheDocument(), { timeout: 2000 });
+    expect(animatedRowSx('restoring')['@media (prefers-reduced-motion: reduce)'].animation)
+      .toContain('tableRowFadeIn');
+  });
+
+  test('keeps rows visible while a background refresh is in flight', async () => {
+    const { rerender } = renderWithProviders(<TenantList refreshTrigger={0} />);
+    expect(await screen.findByText('Acme Corp')).toBeInTheDocument();
+
+    let resolveRefresh;
+    mockApi.get.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveRefresh = resolve;
+    }));
+
+    rerender(<TenantList refreshTrigger={1} />);
+
+    await waitFor(() => expect(mockApi.get).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('Acme Corp')).toBeInTheDocument();
+    expect(screen.getByText('Beta Ltd')).toBeInTheDocument();
+    expect(document.querySelectorAll('.MuiSkeleton-root')).toHaveLength(0);
+    expect(screen.getByRole('progressbar', { name: /refreshing tenants/i })).toBeInTheDocument();
+
+    resolveRefresh(listResponse);
+    await waitFor(() => {
+      expect(screen.queryByRole('progressbar', { name: /refreshing tenants/i })).not.toBeInTheDocument();
+    });
   });
 });

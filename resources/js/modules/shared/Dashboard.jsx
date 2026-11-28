@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, Suspense, lazy } from 'react';
+import { useState, useEffect, useCallback, useRef, Suspense, lazy } from 'react';
 import api from '@/services/api';
 import { deleteTenant } from '@/repositories/TenantRepository';
 import Navbar from '@/Components/Navbar';
@@ -27,9 +27,21 @@ import CircularProgress from '@mui/material/CircularProgress';
 import ErrorBoundary from '@/Components/ErrorBoundary';
 import { useAuthContext } from '@/context/AuthContext';
 import ConfirmDialog from '@/Components/ConfirmDialog';
+import { rowMotionTimings } from '@/Components/tableMotion';
+
+let tenantListImport;
+const preloadTenantList = () => {
+    if (!tenantListImport) {
+        tenantListImport = import('@/modules/tenants/TenantList').catch((error) => {
+            tenantListImport = undefined;
+            throw error;
+        });
+    }
+    return tenantListImport;
+};
 
 const DashboardOverview = lazy(() => import('./DashboardOverview'));
-const TenantList = lazy(() => import('@/modules/tenants/TenantList'));
+const TenantList = lazy(preloadTenantList);
 const TenantForm = lazy(() => import('@/modules/tenants/TenantForm'));
 const Staff = lazy(() => import('@/modules/shared/staff/StaffList'));
 const Plans = lazy(() => import('@/modules/billing/Plans'));
@@ -100,6 +112,23 @@ export default function Dashboard() {
     const [bulkLoading, setBulkLoading] = useState(false);
     const [refreshTrigger, setRefreshTrigger] = useState(0);
     const incrementRefreshTrigger = useCallback(() => setRefreshTrigger(r => r + 1), []);
+    const refreshTimerRef = useRef(null);
+    const scheduleBackgroundRefresh = useCallback(() => {
+        window.clearTimeout(refreshTimerRef.current);
+        refreshTimerRef.current = window.setTimeout(incrementRefreshTrigger, rowMotionTimings.enter + 40);
+    }, [incrementRefreshTrigger]);
+
+    useEffect(() => () => window.clearTimeout(refreshTimerRef.current), []);
+
+    useEffect(() => {
+        if (typeof window.requestIdleCallback === 'function') {
+            const handle = window.requestIdleCallback(() => preloadTenantList());
+            return () => window.cancelIdleCallback?.(handle);
+        }
+        const timer = window.setTimeout(() => preloadTenantList(), 1);
+        return () => window.clearTimeout(timer);
+    }, []);
+
     const [pendingRowIds, setPendingRowIds] = useState([]);
     const markRowsPending = useCallback((ids) => setPendingRowIds(ids.map(String)), []);
     const clearRowsPending = useCallback(() => setPendingRowIds([]), []);
@@ -107,7 +136,7 @@ export default function Dashboard() {
     const [activateTrialTenants, setActivateTrialTenants] = useState(null);
     const [deleteConfirmTenant, setDeleteConfirmTenant] = useState(null);
     const [deleteWorkspaceName, setDeleteWorkspaceName] = useState('');
-    const [restoreConfirmId, setRestoreConfirmId] = useState(null);
+    const [restoreConfirm, setRestoreConfirm] = useState(null);
     const [impersonateConfirmTenant, setImpersonateConfirmTenant] = useState(null);
     const [paymentMethods, setPaymentMethods] = useState([]);
 
@@ -186,21 +215,24 @@ export default function Dashboard() {
         }
     };
 
-    const handleDeleteTenant = async (tenant) => {
-        setDeleteConfirmTenant(tenant);
+    const handleDeleteTenant = (tenant, applyLocalDelete) => {
+        setDeleteConfirmTenant({ tenant, applyLocalDelete });
         setDeleteWorkspaceName('');
     };
 
     const confirmDeleteTenant = async () => {
-        if (!deleteConfirmTenant) return;
-        if (deleteWorkspaceName.trim() !== deleteConfirmTenant.name) return;
+        const confirmation = deleteConfirmTenant;
+        if (!confirmation) return;
+        const { tenant, applyLocalDelete } = confirmation;
+        if (deleteWorkspaceName.trim() !== tenant.name) return;
 
         try {
-            markRowsPending([deleteConfirmTenant.id]);
-            await deleteTenant(deleteConfirmTenant.id, deleteWorkspaceName);
+            markRowsPending([tenant.id]);
+            await deleteTenant(tenant.id, deleteWorkspaceName);
+            applyLocalDelete?.(tenant);
+            setTenants((current) => current.filter((item) => String(item.id) !== String(tenant.id)));
             toast.success('Tenant disabled. Data is preserved and it can be restored.');
-            fetchTenants();
-            incrementRefreshTrigger();
+            scheduleBackgroundRefresh();
         } catch (err) {
             const message = 'Failed to disable tenant';
             toast.error(message);
@@ -212,25 +244,30 @@ export default function Dashboard() {
         }
     };
 
-    const handleRestoreTenant = async (id) => {
-        setRestoreConfirmId(id);
+    const handleRestoreTenant = (tenant, applyLocalRestore) => {
+        setRestoreConfirm({ tenant, applyLocalRestore });
     };
 
     const confirmRestoreTenant = async () => {
-        if (restoreConfirmId === null) return;
+        const confirmation = restoreConfirm;
+        if (!confirmation) return;
+        const { tenant, applyLocalRestore } = confirmation;
+
         try {
-            markRowsPending([restoreConfirmId]);
-            await api.patch(`/admin/api/tenants/${restoreConfirmId}/restore`);
+            markRowsPending([tenant.id]);
+            await api.patch(`/admin/api/tenants/${tenant.id}/restore`);
+            const restored = { ...tenant, is_deleted: false };
+            applyLocalRestore?.(tenant);
+            setTenants((current) => [...current.filter((item) => String(item.id) !== String(tenant.id)), restored]);
             toast.success('Tenant restored successfully');
-            fetchTenants();
-            incrementRefreshTrigger();
+            scheduleBackgroundRefresh();
         } catch (err) {
             const message = 'Failed to restore tenant';
             toast.error(message);
             setError(message);
         } finally {
             clearRowsPending();
-            setRestoreConfirmId(null);
+            setRestoreConfirm(null);
         }
     };
 
@@ -332,6 +369,7 @@ export default function Dashboard() {
     };
 
     const handleSetView = (newView) => {
+        if (newView === 'tenants') preloadTenantList();
         setSubscriptionSearch('');
         setTenantSearch('');
         setShowDeletedTenantList(false);
@@ -562,46 +600,48 @@ export default function Dashboard() {
                                 }}
                             />
                         )}
-                        <ErrorBoundary fallbackMessage="Tenant management failed to load">
-                        {view === 'tenants' && !showForm && !editingTenant && (
-                            <TenantList
-                                refreshTrigger={refreshTrigger}
-                                bulkLoading={bulkLoading}
-                                pendingRowIds={pendingRowIds}
-                                initialSearch={tenantSearch}
-                                initialShowDeleted={showDeletedTenantList}
-                                onAdd={() => setShowForm(true)}
-                                onDelete={handleDeleteTenant}
-                                onEdit={handleEditTenant}
-                                onImpersonate={handleImpersonateTenant}
-                                onRestore={handleRestoreTenant}
-                                onSelectionChange={setSelectedTenantIds}
-                                onToggleStatus={handleToggleActive}
-                                onActivateTrial={handleOpenActivateTrial}
-                                onRefreshPaymentCard={handleRefreshPaymentCard}
-                                onManagePaymentCard={handleManagePaymentCard}
-                                rowMenuActions={(tenant) => {
-                                    if (tenant.is_deleted) {
-                                        return [
-                                            { label: 'Restore', icon: <RestoreIcon fontSize="small" />, onClick: () => handleRestoreTenant(tenant.id) },
-                                        ];
-                                    }
-                                    return [
-                                        { divider: true },
-                                        { label: tenant.status === 'Active' ? 'Suspend' : 'Activate', icon: <BlockIcon fontSize="small" />, onClick: () => tenant.status === 'Trial' ? handleOpenActivateTrial([tenant]) : handleToggleActive(tenant) },
-                                        { label: 'Change Plan', icon: <ChangeCircleIcon fontSize="small" />, onClick: () => setPlanChangeTenant(tenant) },
-                                        { divider: true },
-                                        { label: 'View Details', icon: <VisibilityIcon fontSize="small" />, onClick: () => openModal('domain', tenant) },
-                                        { label: 'View Subscriptions', icon: <ReceiptIcon fontSize="small" />, onClick: () => handleViewSubscriptions(tenant) },
-                                        { divider: true },
-                                        { label: 'DB Info', icon: <StorageIcon fontSize="small" />, onClick: () => openModal('database', tenant) },
-                                        { label: 'Run Migrations', icon: <SyncIcon fontSize="small" />, onClick: () => openModal('migration', tenant) },
-                                    ];
-                                }}
-                                onBulkAction={handleBulkAction}
-                            />
+                        {view === 'tenants' && (
+                            <ErrorBoundary fallbackMessage="Tenant management failed to load">
+                                <Box sx={{ display: showForm || editingTenant ? 'none' : 'block' }}>
+                                    <TenantList
+                                        refreshTrigger={refreshTrigger}
+                                        bulkLoading={bulkLoading}
+                                        pendingRowIds={pendingRowIds}
+                                        initialSearch={tenantSearch}
+                                        initialShowDeleted={showDeletedTenantList}
+                                        onAdd={() => setShowForm(true)}
+                                        onDelete={handleDeleteTenant}
+                                        onEdit={handleEditTenant}
+                                        onImpersonate={handleImpersonateTenant}
+                                        onRestore={handleRestoreTenant}
+                                        onSelectionChange={setSelectedTenantIds}
+                                        onToggleStatus={handleToggleActive}
+                                        onActivateTrial={handleOpenActivateTrial}
+                                        onRefreshPaymentCard={handleRefreshPaymentCard}
+                                        onManagePaymentCard={handleManagePaymentCard}
+                                        rowMenuActions={(tenant) => {
+                                            if (tenant.is_deleted) {
+                                                return [
+                                                    { label: 'Restore', icon: <RestoreIcon fontSize="small" />, onClick: () => handleRestoreTenant(tenant) },
+                                                ];
+                                            }
+                                            return [
+                                                { divider: true },
+                                                { label: tenant.status === 'Active' ? 'Suspend' : 'Activate', icon: <BlockIcon fontSize="small" />, onClick: () => tenant.status === 'Trial' ? handleOpenActivateTrial([tenant]) : handleToggleActive(tenant) },
+                                                { label: 'Change Plan', icon: <ChangeCircleIcon fontSize="small" />, onClick: () => setPlanChangeTenant(tenant) },
+                                                { divider: true },
+                                                { label: 'View Details', icon: <VisibilityIcon fontSize="small" />, onClick: () => openModal('domain', tenant) },
+                                                { label: 'View Subscriptions', icon: <ReceiptIcon fontSize="small" />, onClick: () => handleViewSubscriptions(tenant) },
+                                                { divider: true },
+                                                { label: 'DB Info', icon: <StorageIcon fontSize="small" />, onClick: () => openModal('database', tenant) },
+                                                { label: 'Run Migrations', icon: <SyncIcon fontSize="small" />, onClick: () => openModal('migration', tenant) },
+                                            ];
+                                        }}
+                                        onBulkAction={handleBulkAction}
+                                    />
+                                </Box>
+                            </ErrorBoundary>
                         )}
-                        </ErrorBoundary>
                         <ErrorBoundary fallbackMessage="Subscriptions failed to load">
                             {view === 'subscriptions' && <Subscriptions initialSearch={subscriptionSearch} onViewTenant={handleViewTenant} />}
                         </ErrorBoundary>
@@ -758,40 +798,40 @@ export default function Dashboard() {
                                 incrementRefreshTrigger();
                             }}
                         />
-
-                        <ConfirmDialog
-                            open={!!deleteConfirmTenant}
-                            title="Delete Tenant"
-                            message="This will disable the tenant. The data will be preserved and can be restored later."
-                            confirmLabel="Delete"
-                            confirmationTarget={deleteConfirmTenant?.name}
-                            confirmationValue={deleteWorkspaceName}
-                            onConfirmationChange={setDeleteWorkspaceName}
-                            onConfirm={confirmDeleteTenant}
-                            onCancel={() => {
-                                setDeleteConfirmTenant(null);
-                                setDeleteWorkspaceName('');
-                            }}
-                        />
-
-                        <ConfirmDialog
-                            open={restoreConfirmId !== null}
-                            title="Restore Tenant"
-                            message="Restore this tenant? It will be reactivated."
-                            confirmLabel="Restore"
-                            onConfirm={confirmRestoreTenant}
-                            onCancel={() => setRestoreConfirmId(null)}
-                        />
-
-                        <ConfirmDialog
-                            open={!!impersonateConfirmTenant}
-                            title="Impersonate Tenant"
-                            message={impersonateConfirmTenant ? `Impersonate tenant ${impersonateConfirmTenant.id} (${impersonateConfirmTenant.domain})?` : ''}
-                            confirmLabel="Impersonate"
-                            onConfirm={confirmImpersonateTenant}
-                            onCancel={() => setImpersonateConfirmTenant(null)}
-                        />
                     </Suspense>
+
+                    <ConfirmDialog
+                        open={!!deleteConfirmTenant}
+                        title="Delete Tenant"
+                        message="This will disable the tenant. The data will be preserved and can be restored later."
+                        confirmLabel="Delete"
+                        confirmationTarget={deleteConfirmTenant?.tenant?.name}
+                        confirmationValue={deleteWorkspaceName}
+                        onConfirmationChange={setDeleteWorkspaceName}
+                        onConfirm={confirmDeleteTenant}
+                        onCancel={() => {
+                            setDeleteConfirmTenant(null);
+                            setDeleteWorkspaceName('');
+                        }}
+                    />
+
+                    <ConfirmDialog
+                        open={!!restoreConfirm}
+                        title="Restore Tenant"
+                        message={`Restore ${restoreConfirm?.tenant?.name ?? 'this tenant'}? It will be reactivated.`}
+                        confirmLabel="Restore"
+                        onConfirm={confirmRestoreTenant}
+                        onCancel={() => setRestoreConfirm(null)}
+                    />
+
+                    <ConfirmDialog
+                        open={!!impersonateConfirmTenant}
+                        title="Impersonate Tenant"
+                        message={impersonateConfirmTenant ? `Impersonate tenant ${impersonateConfirmTenant.id} (${impersonateConfirmTenant.domain})?` : ''}
+                        confirmLabel="Impersonate"
+                        onConfirm={confirmImpersonateTenant}
+                        onCancel={() => setImpersonateConfirmTenant(null)}
+                    />
                 </Box>
             </Box>
         </Box>

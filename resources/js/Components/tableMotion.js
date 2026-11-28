@@ -48,6 +48,14 @@ export const rowMotionKeyframes = {
         from: { opacity: 1, transform: 'translateY(0)' },
         to: { opacity: 0, transform: 'translateY(-4px)' },
     },
+    '@keyframes tableRowDeleteLeft': {
+        from: { opacity: 1, transform: 'translateX(0)' },
+        to: { opacity: 0, transform: 'translateX(-12px)' },
+    },
+    '@keyframes tableRowRestoreRight': {
+        from: { opacity: 0, transform: 'translateX(12px)' },
+        to: { opacity: 1, transform: 'translateX(0)' },
+    },
     '@keyframes tableRowUpdate': {
         '0%, 100%': { opacity: 1, transform: 'translateY(0)' },
         '50%': { opacity: 0.72, transform: 'translateY(2px)' },
@@ -73,6 +81,8 @@ export const rowMotionKeyframes = {
 const rowAnimations = {
     entering: (delay) => `tableRowEnter ${rowMotionTimings.enter}ms ${rowMotionEase} ${delay}ms both`,
     exiting: () => `tableRowExit ${rowMotionTimings.exit}ms ${rowMotionEase} both`,
+    deleting: () => `tableRowDeleteLeft ${rowMotionTimings.exit}ms ${rowMotionEase} both`,
+    restoring: (delay) => `tableRowRestoreRight ${rowMotionTimings.enter}ms ${rowMotionEase} ${delay}ms both`,
     updating: () => `tableRowUpdate ${rowMotionTimings.update}ms ${rowMotionEase} both`,
     pending: () => `tableRowPending ${rowMotionTimings.pending}ms ${rowMotionEase} both`,
 };
@@ -80,6 +90,8 @@ const rowAnimations = {
 const reducedRowAnimations = {
     entering: (delay) => `tableRowFadeIn ${rowMotionTimings.reduced}ms linear ${Math.min(delay, rowMotionTimings.staggerCap)}ms both`,
     exiting: () => `tableRowFadeOut ${rowMotionTimings.reduced}ms linear both`,
+    deleting: () => `tableRowFadeOut ${rowMotionTimings.reduced}ms linear both`,
+    restoring: (delay) => `tableRowFadeIn ${rowMotionTimings.reduced}ms linear ${Math.min(delay, rowMotionTimings.staggerCap)}ms both`,
     updating: () => `tableRowFadeDip ${rowMotionTimings.reduced}ms linear both`,
     pending: () => `tableRowFadeDip ${rowMotionTimings.reduced}ms linear both`,
 };
@@ -90,7 +102,7 @@ export const animatedRowSx = (phase, delay = 0) => {
     return {
         ...tableRowSx,
         animation: rowAnimations[phase]?.(delay),
-        pointerEvents: phase === 'exiting' ? 'none' : undefined,
+        pointerEvents: phase === 'exiting' || phase === 'deleting' ? 'none' : undefined,
         '@media (prefers-reduced-motion: reduce)': {
             animation: reducedRowAnimations[phase]?.(delay),
             transform: 'none',

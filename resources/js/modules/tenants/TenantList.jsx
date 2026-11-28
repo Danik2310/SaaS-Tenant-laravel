@@ -17,6 +17,7 @@ import MenuItem from '@mui/material/MenuItem';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import IconButton from '@mui/material/IconButton';
+import LinearProgress from '@mui/material/LinearProgress';
 import WorkspacePremiumIcon from '@mui/icons-material/WorkspacePremium';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -68,7 +69,10 @@ export default function TenantList({
     const canManagePaymentCard = permissions.includes('edit payment methods');
 
     const [data, setData] = useState([]);
+    const dataRef = useRef(data);
+    dataRef.current = data;
     const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
     const [total, setTotal] = useState(0);
     const [error, setError] = useState(null);
     const [showDeleted, setShowDeleted] = useState(initialShowDeleted);
@@ -82,6 +86,7 @@ export default function TenantList({
     const [actionMenuAnchor, setActionMenuAnchor] = useState(null);
     const [actionMenuRow, setActionMenuRow] = useState(null);
     const [pendingBulkAction, setPendingBulkAction] = useState(null);
+    const [motionIntents, setMotionIntents] = useState({});
     const abortRef = useRef(null);
 
     useEffect(() => {
@@ -93,13 +98,20 @@ export default function TenantList({
         }).catch(() => {});
     }, [permissions]);
 
-    const fetchTenants = useCallback(async () => {
+    const fetchTenants = useCallback(async ({ silent = false } = {}) => {
         // A newer request (or unmount) supersedes the previous one.
         abortRef.current?.abort();
         const controller = new AbortController();
         abortRef.current = controller;
 
-        setLoading(true);
+        // Once rows exist, keep them on screen: skeletons would cut off an
+        // in-flight row animation and make refetches feel slower than they are.
+        const showSkeleton = dataRef.current.length === 0;
+        if (showSkeleton) {
+            setLoading(true);
+        } else if (silent) {
+            setRefreshing(true);
+        }
         setError(null);
         try {
             const params = new URLSearchParams();
@@ -148,16 +160,60 @@ export default function TenantList({
             setError(message);
         } finally {
             // A newer request owns the loading state by now.
-            if (!controller.signal.aborted) setLoading(false);
+            if (!controller.signal.aborted) {
+                if (showSkeleton) setLoading(false);
+                else if (silent) setRefreshing(false);
+            }
         }
     }, [showDeleted, pagination, globalFilter, columnFilters, sorting]);
+
+    const fetchTenantsRef = useRef(fetchTenants);
+    fetchTenantsRef.current = fetchTenants;
 
     useEffect(() => {
         fetchTenants();
         return () => abortRef.current?.abort();
-    }, [fetchTenants, refreshTrigger]);
+    }, [fetchTenants]);
 
-    const animatedRows = useAnimatedTableRows(data, (row) => String(row.id), pendingRowIds);
+    useEffect(() => {
+        if (!refreshTrigger) return;
+        fetchTenantsRef.current({ silent: true });
+    }, [refreshTrigger]);
+
+    const clearMotionIntent = useCallback((key) => {
+        setMotionIntents((current) => {
+            if (!(key in current)) return current;
+            const next = { ...current };
+            delete next[key];
+            return next;
+        });
+    }, []);
+
+    const animatedRows = useAnimatedTableRows(
+        data,
+        (row) => String(row.id),
+        pendingRowIds,
+        motionIntents,
+        clearMotionIntent,
+    );
+
+    const applyLocalDelete = useCallback((tenant) => {
+        const id = String(tenant.id);
+        setMotionIntents((current) => ({ ...current, [id]: 'deleting' }));
+        setData((current) => current.filter((row) => String(row.id) !== id));
+    }, []);
+
+    const applyLocalRestore = useCallback((tenant) => {
+        const id = String(tenant.id);
+        const restored = { ...tenant, is_deleted: false };
+        setMotionIntents((current) => ({ ...current, [id]: 'restoring' }));
+        setData((current) => {
+            const atCapacity = current.length >= pagination.pageSize;
+            const withoutRestored = current.filter((row) => String(row.id) !== id);
+            const capped = atCapacity ? withoutRestored.slice(1) : withoutRestored;
+            return [...capped, restored];
+        });
+    }, [pagination.pageSize]);
 
     const selectedIds = useMemo(() =>
         new Set(Object.keys(rowSelection).filter(k => rowSelection[k])),
@@ -447,8 +503,8 @@ export default function TenantList({
     }, [fetchTenants]);
 
     const handleRowDelete = useCallback((row) => {
-        onDelete(row.original);
-    }, [onDelete]);
+        onDelete(row.original, applyLocalDelete);
+    }, [onDelete, applyLocalDelete]);
 
     if (error) {
         return (
@@ -491,12 +547,14 @@ export default function TenantList({
                 </Box>
             </Box>
 
+            {refreshing && <LinearProgress aria-label="Refreshing tenants" sx={{ height: 2, mb: 1 }} />}
+
             <MaterialReactTable
                 columns={columns}
                 data={animatedRows.rows}
                 rowCount={total}
                 state={{
-                    isLoading: loading,
+                    isLoading: loading && data.length === 0,
                     pagination,
                     globalFilter,
                     columnFilters,
@@ -578,7 +636,7 @@ export default function TenantList({
                     const tenant = row.original;
 
                     const primaryActions = tenant.is_deleted
-                        ? (canRestore ? [{ icon: <RestoreIcon fontSize="small" />, label: 'Restore', onClick: () => onRestore(tenant.id) }] : [])
+                        ? (canRestore ? [{ icon: <RestoreIcon fontSize="small" />, label: 'Restore', onClick: () => onRestore(tenant, applyLocalRestore) }] : [])
                         : [
                             ...(canEdit ? [{ icon: <EditIcon fontSize="small" />, label: 'Edit', onClick: () => onEdit(tenant) }] : []),
                             ...(canEdit ? [{ icon: <BlockIcon fontSize="small" />, label: tenant.status === 'Active' ? 'Suspend' : 'Activate', onClick: () => tenant.status === 'Trial' && onActivateTrial ? onActivateTrial([tenant]) : onToggleStatus(tenant) }] : []),
@@ -607,7 +665,7 @@ export default function TenantList({
                                 <Tooltip key={i} title={action.label}>
                                     <Box
                                         component="button"
-                                        data-testid={action.testId}
+                                        data-testid={action.testId || `tenant-row-action-${action.label.toLowerCase()}`}
                                         disabled={action.disabled}
                                         onClick={(e) => { e.stopPropagation(); if (!action.disabled) action.onClick(); }}
                                         sx={{

@@ -15,10 +15,14 @@ const rowSignature = (row) => {
     }
 };
 
-export default function useAnimatedTableRows(rows, getRowId, pendingIds = []) {
+export default function useAnimatedTableRows(rows, getRowId, pendingIds = [], motionIntents = {}, onIntentConsumed = () => {}) {
     const prefersReducedMotion = usePrefersReducedMotion();
     const getRowIdRef = useRef(getRowId);
     getRowIdRef.current = getRowId;
+    const motionIntentsRef = useRef(motionIntents);
+    motionIntentsRef.current = motionIntents;
+    const onIntentConsumedRef = useRef(onIntentConsumed);
+    onIntentConsumedRef.current = onIntentConsumed;
 
     const [displayRows, setDisplayRows] = useState(rows);
     const [phases, setPhases] = useState({});
@@ -73,7 +77,7 @@ export default function useAnimatedTableRows(rows, getRowId, pendingIds = []) {
                 timersRef.current.delete(key);
                 if (!mountedRef.current) return;
 
-                if (phase === 'exiting') {
+                if (phase === 'exiting' || phase === 'deleting') {
                     const remaining = rowsRef.current.filter((row) => keyFor(row) !== key);
                     rowsRef.current = remaining;
                     setDisplayRows(remaining);
@@ -97,17 +101,24 @@ export default function useAnimatedTableRows(rows, getRowId, pendingIds = []) {
             const incoming = incomingById.get(key);
 
             if (!incoming) {
+                const shouldDelete = motionIntentsRef.current[key] === 'deleting';
+                const exitPhase = shouldDelete ? 'deleting' : 'exiting';
                 merged.push(row);
-                nextPhases[key] = 'exiting';
+                nextPhases[key] = exitPhase;
                 if (!timersRef.current.has(key)) {
-                    schedule(key, 'exiting', rowMotionTimings.exit);
+                    schedule(key, exitPhase, rowMotionTimings.exit);
                 }
+                if (shouldDelete) onIntentConsumedRef.current(key);
                 return;
             }
 
             merged.push(incoming.row);
 
-            if (currentPhases[key] === 'exiting') {
+            if (motionIntentsRef.current[key] === 'restoring') {
+                nextPhases[key] = 'restoring';
+                schedule(key, 'restoring', rowMotionTimings.enter);
+                onIntentConsumedRef.current(key);
+            } else if (currentPhases[key] === 'exiting' || currentPhases[key] === 'deleting') {
                 nextPhases[key] = 'entering';
                 schedule(key, 'entering', rowMotionTimings.enter);
             } else if (incoming.signature !== rowSignature(row)) {
@@ -120,12 +131,15 @@ export default function useAnimatedTableRows(rows, getRowId, pendingIds = []) {
             const key = keyFor(row, index);
             if (currentKeys.has(key)) return;
 
+            const shouldRestore = motionIntentsRef.current[key] === 'restoring';
+            const enterPhase = shouldRestore ? 'restoring' : 'entering';
             const delay = Math.min(enteringCount * rowMotionTimings.staggerStep, rowMotionTimings.staggerCap);
             enteringCount += 1;
             merged.push(row);
-            nextPhases[key] = 'entering';
+            nextPhases[key] = enterPhase;
             nextDelays[key] = delay;
-            schedule(key, 'entering', rowMotionTimings.enter, delay);
+            schedule(key, enterPhase, rowMotionTimings.enter, delay);
+            if (shouldRestore) onIntentConsumedRef.current(key);
         });
 
         timersRef.current.forEach((_, key) => {
@@ -142,7 +156,7 @@ export default function useAnimatedTableRows(rows, getRowId, pendingIds = []) {
         const next = { ...phases };
         (pendingIds || []).forEach((id) => {
             const key = String(id);
-            if (next[key] !== 'exiting') next[key] = 'pending';
+            if (!['exiting', 'deleting', 'restoring'].includes(next[key])) next[key] = 'pending';
         });
         return next;
     }, [phases, pendingIds]);
