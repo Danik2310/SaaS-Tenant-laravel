@@ -1,13 +1,17 @@
 import { vi } from 'vitest';
 import React from 'react';
-import { renderWithProviders, screen, userEvent } from '../test-utils';
+import { renderWithProviders, screen, userEvent, waitFor } from '../test-utils';
 import DashboardOverview from '@/modules/shared/DashboardOverview';
 
 const mockApi = vi.hoisted(() => ({
   get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn(),
 }));
 const { useAuthContextMock } = vi.hoisted(() => ({ useAuthContextMock: vi.fn() }));
-const { lineProps } = vi.hoisted(() => ({ lineProps: { current: null } }));
+const { lineProps, animateCalls, legendOffsets } = vi.hoisted(() => ({
+  lineProps: { current: null },
+  animateCalls: [],
+  legendOffsets: new Map(),
+}));
 
 vi.mock('@/services/api', () => ({ default: mockApi }));
 vi.mock('@/context/AuthContext', () => ({ useAuthContext: () => useAuthContextMock() }));
@@ -48,10 +52,41 @@ const monthlyStatsResponse = {
   },
 };
 
+const legendDistribution = [
+  { name: 'Active', value: 8 },
+  { name: 'Trial', value: 2 },
+  { name: 'Suspended', value: 1 },
+  { name: 'Deleted', value: 1 },
+];
+
+const seedLegendOffsets = (offsets) => {
+  legendOffsets.clear();
+  Object.entries(offsets).forEach(([name, left]) => {
+    legendOffsets.set(`tenant-status-legend-${name.toLowerCase()}`, left);
+  });
+};
+
 describe('DashboardOverview', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     lineProps.current = null;
+    animateCalls.length = 0;
+    legendOffsets.clear();
+    Object.defineProperty(Element.prototype, 'animate', {
+      configurable: true,
+      writable: true,
+      value: function animate(keyframes, options) {
+        animateCalls.push({ element: this, keyframes, options });
+        return { cancel: vi.fn() };
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, 'offsetLeft', {
+      configurable: true,
+      get() {
+        const key = this.getAttribute('data-testid');
+        return key && legendOffsets.has(key) ? legendOffsets.get(key) : 0;
+      },
+    });
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
       value: vi.fn().mockImplementation((query) => ({
@@ -138,5 +173,81 @@ describe('DashboardOverview', () => {
     expect(lineProps.current.data.labels).toEqual(['Apr 26']);
     expect(lineProps.current.data.datasets[0].data).toEqual([4]);
     expect(mockApi.get).toHaveBeenCalledTimes(1);
+  });
+
+  test('slides remaining legend entries left when a status is deleted', async () => {
+    useAuthContextMock.mockReturnValue({ permissions: ['view tenants'] });
+    mockApi.get
+      .mockResolvedValueOnce({ data: { ...statsResponse.data, status_distribution: legendDistribution } })
+      .mockResolvedValueOnce({
+        data: {
+          ...statsResponse.data,
+          status_distribution: legendDistribution.filter((item) => item.name !== 'Trial'),
+        },
+      });
+    seedLegendOffsets({ active: 0, trial: 80, suspended: 160, deleted: 240 });
+    const user = userEvent.setup();
+
+    renderWithProviders(<DashboardOverview />);
+
+    expect(await screen.findByText(/Trial \(2\)/)).toBeInTheDocument();
+    expect(animateCalls).toHaveLength(0);
+
+    seedLegendOffsets({ active: 0, suspended: 80, deleted: 160 });
+    await user.click(screen.getByRole('switch', { name: 'Show deleted' }));
+    await waitFor(() => expect(screen.queryByText(/Trial \(2\)/)).not.toBeInTheDocument());
+
+    const suspendedAnimation = animateCalls.find(
+      ({ element }) => element.getAttribute('data-testid') === 'tenant-status-legend-suspended'
+    );
+    expect(suspendedAnimation).toBeDefined();
+    expect(suspendedAnimation.keyframes).toEqual([
+      { transform: 'translateX(80px)' },
+      { transform: 'translateX(0px)' },
+    ]);
+    expect(suspendedAnimation.options.duration).toBe(180);
+  });
+
+  test('uses opacity-only legend reflow when reduced motion is requested', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      value: vi.fn().mockImplementation((query) => ({
+        matches: query.includes('reduce'),
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+    useAuthContextMock.mockReturnValue({ permissions: ['view tenants'] });
+    mockApi.get
+      .mockResolvedValueOnce({ data: { ...statsResponse.data, status_distribution: legendDistribution } })
+      .mockResolvedValueOnce({
+        data: {
+          ...statsResponse.data,
+          status_distribution: legendDistribution.filter((item) => item.name !== 'Trial'),
+        },
+      });
+    seedLegendOffsets({ active: 0, trial: 80, suspended: 160, deleted: 240 });
+    const user = userEvent.setup();
+
+    renderWithProviders(<DashboardOverview />);
+
+    expect(await screen.findByText(/Trial \(2\)/)).toBeInTheDocument();
+    expect(animateCalls).toHaveLength(0);
+
+    seedLegendOffsets({ active: 0, suspended: 80, deleted: 160 });
+    await user.click(screen.getByRole('switch', { name: 'Show deleted' }));
+    await waitFor(() => expect(screen.queryByText(/Trial \(2\)/)).not.toBeInTheDocument());
+
+    const suspendedAnimation = animateCalls.find(
+      ({ element }) => element.getAttribute('data-testid') === 'tenant-status-legend-suspended'
+    );
+    expect(suspendedAnimation.keyframes).toEqual([{ opacity: 0.85 }, { opacity: 1 }]);
+    expect(suspendedAnimation.options.duration).toBe(140);
+    expect(suspendedAnimation.options.easing).toBe('linear');
   });
 });

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import api from '../../services/api';
 import { useAuthContext } from '../../context/AuthContext';
 import Alert from '@mui/material/Alert';
@@ -45,8 +45,12 @@ import {
     Tooltip as ChartTooltip,
 } from 'chart.js';
 import { Doughnut, Line } from 'react-chartjs-2';
+import usePrefersReducedMotion from '../../hooks/usePrefersReducedMotion';
+import { rowMotionTimings } from '@/Components/tableMotion';
 
 ChartJS.register(ArcElement, CategoryScale, Filler, LinearScale, LineElement, PointElement, ChartTooltip);
+
+const LEGEND_SLIDE_EASING = 'cubic-bezier(0.16, 1, 0.3, 1)';
 
 const metricMotion = {
     '@keyframes overviewMetricIn': {
@@ -334,6 +338,51 @@ export default function DashboardOverview() {
     const [showDeleted, setShowDeleted] = useState(false);
     const [monthRange, setMonthRange] = useState('all');
     const chartHeight = isMobile ? 220 : isTablet ? 260 : 300;
+    const prefersReducedMotion = usePrefersReducedMotion();
+    const legendItemRefs = useRef(new Map());
+    const legendOffsetsRef = useRef(new Map());
+    const legendAnimationsRef = useRef([]);
+
+    useLayoutEffect(() => {
+        legendAnimationsRef.current.forEach((animation) => animation?.cancel?.());
+        legendAnimationsRef.current = [];
+
+        const activeKeys = new Set();
+
+        legendItemRefs.current.forEach((node, key) => {
+            if (!node || !node.isConnected) {
+                legendItemRefs.current.delete(key);
+                legendOffsetsRef.current.delete(key);
+                return;
+            }
+
+            activeKeys.add(key);
+            const nextLeft = node.offsetLeft;
+            const previousLeft = legendOffsetsRef.current.get(key);
+            legendOffsetsRef.current.set(key, nextLeft);
+
+            if (previousLeft === undefined || previousLeft === nextLeft || typeof node.animate !== 'function') {
+                return;
+            }
+
+            const keyframes = prefersReducedMotion
+                ? [{ opacity: 0.85 }, { opacity: 1 }]
+                : [{ transform: `translateX(${previousLeft - nextLeft}px)` }, { transform: 'translateX(0px)' }];
+            const animation = node.animate(keyframes, {
+                duration: prefersReducedMotion ? rowMotionTimings.reduced : rowMotionTimings.enter,
+                easing: prefersReducedMotion ? 'linear' : LEGEND_SLIDE_EASING,
+            });
+            legendAnimationsRef.current.push(animation);
+        });
+
+        legendOffsetsRef.current.forEach((_, key) => {
+            if (!activeKeys.has(key)) legendOffsetsRef.current.delete(key);
+        });
+    }, [statusDistribution, prefersReducedMotion]);
+
+    useEffect(() => () => {
+        legendAnimationsRef.current.forEach((animation) => animation?.cancel?.());
+    }, []);
 
     useEffect(() => {
         if (!canViewStats) {
@@ -878,6 +927,10 @@ export default function DashboardOverview() {
                                     {statusDistribution.map((item, index) => (
                                         <Box
                                             key={item.name}
+                                            ref={(node) => {
+                                                if (node) legendItemRefs.current.set(item.name, node);
+                                                else legendItemRefs.current.delete(item.name);
+                                            }}
                                             data-testid={`tenant-status-legend-${item.name.toLowerCase()}`}
                                             sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}
                                         >
