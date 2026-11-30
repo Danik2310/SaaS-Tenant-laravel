@@ -240,6 +240,11 @@ class Tenant extends BaseTenant implements TenantWithDatabase
         return $this->hasOne(Subscription::class)->where('status', 'active');
     }
 
+    public function resourceUsage(): HasOne
+    {
+        return $this->hasOne(TenantResourceUsage::class);
+    }
+
     public function hasFeature(string $feature): bool
     {
         return $this->plan?->hasFeature($feature) ?? false;

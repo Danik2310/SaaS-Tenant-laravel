@@ -10,6 +10,7 @@ use App\Models\Plan;
 use App\Models\Role;
 use App\Models\Subscription;
 use App\Models\Tenant;
+use App\Models\TenantResourceUsage;
 use Database\Seeders\PlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -757,6 +758,93 @@ class TenantLifecycleTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('total', 3)
             ->assertJsonStructure(['tenants', 'total', 'meta' => ['current_page', 'last_page', 'per_page', 'total']]);
+    }
+
+    public function test_tenant_list_includes_usage_summary_and_attention_filters(): void
+    {
+        $this->setUpAdminAuth();
+
+        $plan = Plan::factory()->create([
+            'max_users' => 2,
+            'max_storage' => 1,
+            'max_products' => 2,
+            'max_warehouses' => 1,
+            'max_categories' => 1,
+        ]);
+
+        $overLimit = Tenant::factory()->create([
+            'status' => 'Active',
+            'plan_id' => $plan->id,
+            'stripe_customer_id' => 'cus_over',
+            'pm_last_four' => '4242',
+        ]);
+
+        $trial = Tenant::factory()->create([
+            'status' => 'Trial',
+            'plan_id' => $plan->id,
+            'trial_ends_at' => now()->addDays(3),
+        ]);
+
+        $noCard = Tenant::factory()->create([
+            'status' => 'Active',
+            'plan_id' => $plan->id,
+        ]);
+
+        $deleted = Tenant::factory()->create([
+            'status' => 'Active',
+            'plan_id' => $plan->id,
+            'stripe_customer_id' => 'cus_deleted',
+            'pm_last_four' => '1111',
+        ]);
+        $deleted->delete();
+
+        TenantResourceUsage::create([
+            'tenant_id' => $overLimit->id,
+            'users_count' => 3,
+            'products_count' => 3,
+            'orders_count' => 0,
+            'warehouses_count' => 2,
+            'categories_count' => 2,
+            'storage_kb' => 2048,
+            'db_size_kb' => 0,
+            'collected_at' => now(),
+        ]);
+
+        $response = $this->get('/admin/api/tenants');
+
+        $response->assertOk()
+            ->assertJsonPath('summary.total_tenants', 3)
+            ->assertJsonPath('summary.active_tenants', 2)
+            ->assertJsonPath('summary.trial_tenants', 1)
+            ->assertJsonPath('summary.suspended_tenants', 0)
+            ->assertJsonPath('summary.deleted_tenants', 1)
+            ->assertJsonPath('summary.trial_ending_soon', 1)
+            ->assertJsonPath('summary.no_card_tenants', 2)
+            ->assertJsonPath('summary.over_limit_tenants', 1)
+            ->assertJsonPath('summary.new_last_30_days', 3);
+
+        $tenants = collect($response->json('tenants'))->keyBy('id');
+
+        $this->assertTrue($tenants[$overLimit->id]['usage']['over_limit']);
+        $this->assertSame(3, $tenants[$overLimit->id]['usage']['users_count']);
+        $this->assertSame(2, $tenants[$overLimit->id]['usage']['limits']['users']);
+        $this->assertSame(2048, $tenants[$overLimit->id]['usage']['storage_kb']);
+        $this->assertNull($tenants[$trial->id]['usage']);
+
+        $trialResponse = $this->get('/admin/api/tenants?attention=trial_ending_soon');
+        $trialResponse->assertOk()->assertJsonPath('total', 1);
+        $this->assertSame([$trial->id], collect($trialResponse->json('tenants'))->pluck('id')->all());
+
+        $overLimitResponse = $this->get('/admin/api/tenants?attention=over_limit');
+        $overLimitResponse->assertOk()->assertJsonPath('total', 1);
+        $this->assertSame([$overLimit->id], collect($overLimitResponse->json('tenants'))->pluck('id')->all());
+
+        $noCardResponse = $this->get('/admin/api/tenants?attention=no_card');
+        $noCardResponse->assertOk()->assertJsonPath('total', 2);
+        $this->assertEqualsCanonicalizing(
+            [$trial->id, $noCard->id],
+            collect($noCardResponse->json('tenants'))->pluck('id')->all()
+        );
     }
 
     public function test_tenant_list_includes_subscription_ends_at(): void

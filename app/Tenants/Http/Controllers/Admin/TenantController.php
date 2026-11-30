@@ -12,6 +12,7 @@ use App\Http\Resources\TenantResource;
 use App\Models\Plan;
 use App\Models\Tenant;
 use App\Tenants\Contracts\TenantManagerInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -41,21 +42,32 @@ class TenantController extends Controller
      * @queryParam plan_name string Filter by plan name (exact). Example: Pro
      * @queryParam date_from string Filter by created_at from date (Y-m-d). Example: 2026-01-01
      * @queryParam date_to string Filter by created_at to date (Y-m-d). Example: 2026-07-09
+     * @queryParam attention string Filter by attention state (trial_ending_soon, trial_expired, no_card, over_limit). Example: trial_ending_soon
      * @queryParam sort string Column to sort by (name, email, status, plan_id, created_at). Default: created_at
      * @queryParam order string Sort direction (asc, desc). Default: desc
      * @queryParam per_page integer Number of results per page (max 100). Default 5. Example: 10
      *
-     * @responseField tenants array[] List of tenant resources.
+     * @responseField tenants array[] List of tenant resources, including plan-limit usage when available.
      * @responseField total integer Total number of tenants matching the query.
+     * @responseField summary object Tenant counts for the summary cards (total, active, trial, suspended, deleted, trial_ending_soon, no_card_tenants, over_limit_tenants, new_last_30_days).
      * @responseField meta object Pagination metadata (current_page, last_page, per_page, total).
      */
     public function index()
     {
-        $query = Tenant::with(['domains', 'plan.featureGates', 'activeSubscription.plan']);
+        $baseQuery = Tenant::query();
 
         if (request()->boolean('trashed')) {
-            $query->withTrashed();
+            $baseQuery->withTrashed();
         }
+
+        $summary = $this->tenantSummary($baseQuery);
+
+        $query = (clone $baseQuery)->with([
+            'domains',
+            'plan.featureGates',
+            'activeSubscription.plan',
+            'resourceUsage',
+        ]);
 
         if ($search = request('search')) {
             $query->where(function ($q) use ($search) {
@@ -87,6 +99,10 @@ class TenantController extends Controller
             $query->whereDate('created_at', '<=', $dateTo);
         }
 
+        if ($attention = request('attention')) {
+            $this->applyAttentionFilter($query, (string) $attention);
+        }
+
         $sortableColumns = ['name', 'email', 'status', 'plan_id', 'created_at', 'id', 'reference_id'];
         $sort = in_array(request('sort', 'created_at'), $sortableColumns) ? request('sort', 'created_at') : 'created_at';
         $order = request('order', 'desc') === 'asc' ? 'asc' : 'desc';
@@ -98,6 +114,7 @@ class TenantController extends Controller
         return response()->json([
             'tenants' => TenantResource::collection($tenants->items()),
             'total' => $tenants->total(),
+            'summary' => $summary,
             'meta' => [
                 'current_page' => $tenants->currentPage(),
                 'last_page' => $tenants->lastPage(),
@@ -562,6 +579,79 @@ class TenantController extends Controller
         return response()->json([
             'plans' => $plans,
         ]);
+    }
+
+    private function tenantSummary(Builder $baseQuery): array
+    {
+        return [
+            'total_tenants' => (clone $baseQuery)->count(),
+            'active_tenants' => (clone $baseQuery)->where('status', 'Active')->count(),
+            'trial_tenants' => (clone $baseQuery)->where('status', 'Trial')->count(),
+            'suspended_tenants' => (clone $baseQuery)->where('status', 'Suspended')->count(),
+            'deleted_tenants' => Tenant::onlyTrashed()->count(),
+            'trial_ending_soon' => $this->countAttention($baseQuery, 'trial_ending_soon'),
+            'no_card_tenants' => $this->countAttention($baseQuery, 'no_card'),
+            'over_limit_tenants' => $this->countAttention($baseQuery, 'over_limit'),
+            'new_last_30_days' => (clone $baseQuery)->where('created_at', '>=', now()->subDays(30))->count(),
+        ];
+    }
+
+    private function countAttention(Builder $baseQuery, string $attention): int
+    {
+        $query = clone $baseQuery;
+        $this->applyAttentionFilter($query, $attention);
+
+        return $query->count();
+    }
+
+    private function applyAttentionFilter(Builder $query, string $attention): void
+    {
+        switch ($attention) {
+            case 'trial_ending_soon':
+                $query->where('status', 'Trial')
+                    ->whereBetween('trial_ends_at', [now(), now()->addDays(7)]);
+                break;
+
+            case 'trial_expired':
+                $query->where('status', 'Trial')
+                    ->where('trial_ends_at', '<', now());
+                break;
+
+            case 'no_card':
+                $query->where(function (Builder $q) {
+                    $q->whereNull('stripe_customer_id')
+                        ->orWhere('stripe_customer_id', '')
+                        ->orWhereNull('pm_last_four')
+                        ->orWhere('pm_last_four', '');
+                });
+                break;
+
+            case 'over_limit':
+                $this->applyOverLimitFilter($query);
+                break;
+        }
+    }
+
+    /**
+     * Match tenants that exceed at least one limit on their assigned plan.
+     *
+     * Storage limits live on Plan in MB while usage is tracked in KB.
+     */
+    private function applyOverLimitFilter(Builder $query): void
+    {
+        $query->whereExists(function ($sub) {
+            $sub->select(DB::raw(1))
+                ->from('tenant_resource_usage as tru')
+                ->join('plans', 'plans.id', '=', 'tenants.plan_id')
+                ->whereColumn('tru.tenant_id', 'tenants.id')
+                ->where(function ($q) {
+                    $q->whereRaw('plans.max_users IS NOT NULL AND tru.users_count > plans.max_users')
+                        ->orWhereRaw('plans.max_storage IS NOT NULL AND tru.storage_kb > plans.max_storage * 1024')
+                        ->orWhereRaw('plans.max_products IS NOT NULL AND tru.products_count > plans.max_products')
+                        ->orWhereRaw('plans.max_warehouses IS NOT NULL AND tru.warehouses_count > plans.max_warehouses')
+                        ->orWhereRaw('plans.max_categories IS NOT NULL AND tru.categories_count > plans.max_categories');
+                });
+        });
     }
 
     private function extendTrial(Tenant $tenant, int $days): void

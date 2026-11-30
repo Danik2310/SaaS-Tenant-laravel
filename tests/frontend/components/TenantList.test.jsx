@@ -29,6 +29,20 @@ const tenantRows = [
     subscription_plan_name: 'Pro',
     subscription_duration_months: 12,
     has_active_subscription: true,
+    usage: {
+      users_count: 25,
+      storage_kb: 2048,
+      products_count: 12,
+      orders_count: 0,
+      warehouses_count: 3,
+      categories_count: 4,
+      db_size_kb: 0,
+      collected_at: '2026-01-15T10:00:00Z',
+      limits: { users: 10, storage: 100, products: 100, warehouses: 5, categories: 10 },
+      utilization: { users: 250, storage: 2, products: 12, warehouses: 60, categories: 40 },
+      max_utilization_pct: 250,
+      over_limit: true,
+    },
     created_at: '2025-01-15T10:00:00Z',
     is_deleted: false,
     trial_ends_at: null,
@@ -71,7 +85,23 @@ const deletedRow = {
   trial_has_expired: false,
 };
 
-const listResponse = { data: { tenants: tenantRows, total: tenantRows.length } };
+const listResponse = {
+  data: {
+    tenants: tenantRows,
+    total: tenantRows.length,
+    summary: {
+      total_tenants: 2,
+      active_tenants: 2,
+      trial_tenants: 0,
+      suspended_tenants: 0,
+      deleted_tenants: 0,
+      trial_ending_soon: 0,
+      no_card_tenants: 1,
+      over_limit_tenants: 1,
+      new_last_30_days: 1,
+    },
+  },
+};
 
 describe('TenantList', () => {
   beforeEach(() => {
@@ -95,6 +125,23 @@ describe('TenantList', () => {
       expect(onSelectionChange).toHaveBeenLastCalledWith(new Set(['7']));
     });
   });
+
+  test('renders the summary strip, usage cell, and applies the attention filter', async () => {
+    renderWithProviders(<TenantList />);
+
+    expect(await screen.findByText('Total tenants')).toBeInTheDocument();
+    expect(await screen.findByText('Acme Corp', {}, { timeout: 12000 })).toBeInTheDocument();
+    expect(screen.getByText('25 users · 2 MB')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /over plan limit: 1/i }));
+
+    await waitFor(() => {
+      expect(mockApi.get).toHaveBeenLastCalledWith(
+        expect.stringContaining('attention=over_limit'),
+        expect.anything(),
+      );
+    });
+  }, 20000);
 
   test('aborts the in-flight request when the list unmounts', async () => {
     let capturedConfig;

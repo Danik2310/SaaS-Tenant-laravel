@@ -7,6 +7,7 @@ import { tableMotionSx, rowMotionKeyframes, animatedRowSx, tableHeadCellSx, icon
 import useAnimatedTableRows from '@/hooks/useAnimatedTableRows';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import ButtonBase from '@mui/material/ButtonBase';
 import Typography from '@mui/material/Typography';
 import Chip from '@mui/material/Chip';
 import Tooltip from '@mui/material/Tooltip';
@@ -40,6 +41,82 @@ const formatFilterDate = (value) => {
     if (Number.isNaN(date.getTime())) return '';
     return date.toISOString().slice(0, 10);
 };
+
+const ATTENTION_LABELS = {
+    trial_ending_soon: 'Trials ending in 7 days',
+    no_card: 'No payment card',
+    over_limit: 'Over plan limit',
+};
+
+const formatStorage = (kb) => {
+    if (!Number.isFinite(kb) || kb <= 0) return '0 MB';
+    if (kb >= 1024 * 1024) return `${(kb / (1024 * 1024)).toFixed(1)} GB`;
+    if (kb >= 1024) return `${Math.round(kb / 1024)} MB`;
+    return `${Math.round(kb)} KB`;
+};
+
+function UsageTooltip({ usage }) {
+    const limits = usage.limits ?? {};
+    const rows = [
+        ['Users', usage.users_count, limits.users ?? 'Unlimited'],
+        ['Storage', formatStorage(usage.storage_kb), limits.storage == null ? 'Unlimited' : formatStorage(limits.storage * 1024)],
+        ['Products', usage.products_count, limits.products ?? 'Unlimited'],
+        ['Warehouses', usage.warehouses_count, limits.warehouses ?? 'Unlimited'],
+        ['Categories', usage.categories_count, limits.categories ?? 'Unlimited'],
+    ];
+
+    return (
+        <Box sx={{ minWidth: 190, p: 0.25 }}>
+            <Typography variant="caption" sx={{ display: 'block', fontWeight: 700, mb: 0.5 }}>
+                Usage vs plan
+            </Typography>
+            {rows.map(([label, current, limit]) => (
+                <Box key={label} sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}>
+                    <Typography variant="caption" color="inherit">{label}</Typography>
+                    <Typography variant="caption" sx={{ fontWeight: 600 }}>{current} / {limit}</Typography>
+                </Box>
+            ))}
+            {usage.collected_at && (
+                <Typography variant="caption" sx={{ display: 'block', mt: 0.75, opacity: 0.75 }}>
+                    Updated {new Date(usage.collected_at).toLocaleString()}
+                </Typography>
+            )}
+        </Box>
+    );
+}
+
+function UsageCell({ usage }) {
+    if (!usage) {
+        return (
+            <Typography variant="body2" sx={{ color: 'text.disabled', fontSize: 13 }}>
+                {'\u2014'}
+            </Typography>
+        );
+    }
+
+    const nearLimit = usage.over_limit || (usage.max_utilization_pct !== null && usage.max_utilization_pct >= 90);
+
+    return (
+        <Tooltip title={<UsageTooltip usage={usage} />}>
+            <Box data-testid="tenant-usage" sx={{ display: 'flex', flexDirection: 'column', gap: 0.25, minWidth: 0 }}>
+                <Typography
+                    variant="body2"
+                    sx={{
+                        fontSize: 13,
+                        fontWeight: 600,
+                        color: nearLimit ? 'error.main' : 'text.primary',
+                        whiteSpace: 'nowrap',
+                    }}
+                >
+                    {usage.users_count} users {'\u00b7'} {formatStorage(usage.storage_kb)}
+                </Typography>
+                <Typography variant="caption" sx={{ fontSize: 11, color: nearLimit ? 'error.main' : 'text.secondary' }}>
+                    {usage.products_count} products{usage.over_limit ? ` ${'\u00b7'} Over plan` : ''}
+                </Typography>
+            </Box>
+        </Tooltip>
+    );
+}
 
 export default function TenantList({
     refreshTrigger,
@@ -77,6 +154,8 @@ export default function TenantList({
     const [error, setError] = useState(null);
     const [showDeleted, setShowDeleted] = useState(initialShowDeleted);
     const [plans, setPlans] = useState([]);
+    const [summary, setSummary] = useState(null);
+    const [attentionFilter, setAttentionFilter] = useState('');
 
     const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 5 });
     const [globalFilter, setGlobalFilter] = useState(initialSearch);
@@ -120,6 +199,7 @@ export default function TenantList({
             params.set('per_page', pagination.pageSize);
 
             if (globalFilter) params.set('search', globalFilter);
+            if (attentionFilter) params.set('attention', attentionFilter);
 
             columnFilters.forEach(f => {
                 if (f.id === 'status' && f.value) {
@@ -152,6 +232,7 @@ export default function TenantList({
             if (controller.signal.aborted) return;
             setData(response.data.tenants);
             setTotal(response.data.total);
+            setSummary(response.data.summary ?? null);
         } catch (err) {
             // Aborted requests are superseded or unmounted, not failures.
             if (controller.signal.aborted || axios.isCancel(err)) return;
@@ -165,7 +246,7 @@ export default function TenantList({
                 else if (silent) setRefreshing(false);
             }
         }
-    }, [showDeleted, pagination, globalFilter, columnFilters, sorting]);
+    }, [showDeleted, pagination, globalFilter, attentionFilter, columnFilters, sorting]);
 
     const fetchTenantsRef = useRef(fetchTenants);
     fetchTenantsRef.current = fetchTenants;
@@ -245,6 +326,30 @@ export default function TenantList({
     const handleToggleDeleted = useCallback(() => {
         setShowDeleted(prev => !prev);
         setPagination(prev => ({ ...prev, pageIndex: 0 }));
+        setRowSelection({});
+    }, []);
+
+    const resetSummaryFilters = useCallback(() => {
+        setPagination(prev => ({ ...prev, pageIndex: 0 }));
+        setGlobalFilter('');
+        setColumnFilters([]);
+        setAttentionFilter('');
+        setRowSelection({});
+    }, []);
+
+    const applyStatusSummaryFilter = useCallback((status) => {
+        setPagination(prev => ({ ...prev, pageIndex: 0 }));
+        setGlobalFilter('');
+        setAttentionFilter('');
+        setColumnFilters(status ? [{ id: 'status', value: status }] : []);
+        setRowSelection({});
+    }, []);
+
+    const toggleAttentionFilter = useCallback((attention) => {
+        setPagination(prev => ({ ...prev, pageIndex: 0 }));
+        setGlobalFilter('');
+        setColumnFilters([]);
+        setAttentionFilter(prev => prev === attention ? '' : attention);
         setRowSelection({});
     }, []);
 
@@ -364,6 +469,14 @@ export default function TenantList({
                     />
                 );
             },
+        },
+        {
+            accessorKey: 'usage',
+            header: 'Usage',
+            enableColumnFilter: false,
+            enableSorting: false,
+            size: 160,
+            Cell: ({ row }) => <UsageCell usage={row.original.usage} />,
         },
         {
             accessorKey: 'payment_card',
@@ -517,12 +630,79 @@ export default function TenantList({
         );
     }
 
+    const statusColumnFilter = columnFilters.find((filter) => filter.id === 'status')?.value;
+    const summaryCards = summary ? [
+        {
+            key: 'total',
+            label: 'Total tenants',
+            value: summary.total_tenants,
+            hint: `${summary.new_last_30_days} new ${'\u00b7'} ${summary.deleted_tenants} deleted`,
+            active: !attentionFilter && !statusColumnFilter && !globalFilter,
+            onClick: resetSummaryFilters,
+        },
+        {
+            key: 'active',
+            label: 'Active',
+            value: summary.active_tenants,
+            active: statusColumnFilter === 'Active',
+            onClick: () => applyStatusSummaryFilter('Active'),
+        },
+        {
+            key: 'trial',
+            label: 'Trial',
+            value: summary.trial_tenants,
+            active: statusColumnFilter === 'Trial',
+            onClick: () => applyStatusSummaryFilter('Trial'),
+        },
+        {
+            key: 'suspended',
+            label: 'Suspended',
+            value: summary.suspended_tenants,
+            active: statusColumnFilter === 'Suspended',
+            onClick: () => applyStatusSummaryFilter('Suspended'),
+        },
+        {
+            key: 'trial_ending_soon',
+            label: ATTENTION_LABELS.trial_ending_soon,
+            value: summary.trial_ending_soon,
+            hint: 'Needs follow-up',
+            active: attentionFilter === 'trial_ending_soon',
+            onClick: () => toggleAttentionFilter('trial_ending_soon'),
+        },
+        {
+            key: 'no_card',
+            label: ATTENTION_LABELS.no_card,
+            value: summary.no_card_tenants,
+            hint: 'Billing follow-up',
+            active: attentionFilter === 'no_card',
+            onClick: () => toggleAttentionFilter('no_card'),
+        },
+        {
+            key: 'over_limit',
+            label: ATTENTION_LABELS.over_limit,
+            value: summary.over_limit_tenants,
+            hint: 'Upgrade candidate',
+            active: attentionFilter === 'over_limit',
+            onClick: () => toggleAttentionFilter('over_limit'),
+        },
+    ] : [];
+
     return (
         <Box>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2, alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
-                <Typography variant="subtitle1" sx={{ fontWeight: 600, color: 'text.primary' }}>
-                    Tenant Management
-                </Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                    <Typography variant="subtitle1" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                        Tenant Management
+                    </Typography>
+                    {attentionFilter && (
+                        <Chip
+                            size="small"
+                            label={ATTENTION_LABELS[attentionFilter]}
+                            onDelete={() => toggleAttentionFilter(attentionFilter)}
+                            sx={{ fontWeight: 600 }}
+                        />
+                    )}
+                </Box>
                 <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                     <FormControlLabel
                         control={<Switch size="small" checked={showDeleted} onChange={handleToggleDeleted} />}
@@ -546,6 +726,71 @@ export default function TenantList({
                     )}
                 </Box>
             </Box>
+
+            {summaryCards.length > 0 && (
+                <Box
+                    sx={{
+                        display: 'grid',
+                        gridTemplateColumns: {
+                            xs: 'repeat(2, minmax(0, 1fr))',
+                            sm: 'repeat(3, minmax(0, 1fr))',
+                            md: 'repeat(4, minmax(0, 1fr))',
+                            xl: 'repeat(7, minmax(0, 1fr))',
+                        },
+                        gap: 1.5,
+                        mb: 2,
+                    }}
+                >
+                    {summaryCards.map((card) => (
+                        <ButtonBase
+                            key={card.key}
+                            type="button"
+                            onClick={card.onClick}
+                            aria-label={`${card.label}: ${card.value}`}
+                            aria-pressed={card.active}
+                            sx={{
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'flex-start',
+                                justifyContent: 'space-between',
+                                gap: 0.5,
+                                minHeight: 76,
+                                p: 1.5,
+                                textAlign: 'left',
+                                borderRadius: 2,
+                                border: '1px solid',
+                                borderColor: card.active ? 'primary.main' : 'divider',
+                                bgcolor: card.active ? 'action.selected' : 'background.paper',
+                                transition: 'border-color 150ms ease-out, background-color 150ms ease-out',
+                                '&:hover': { borderColor: 'primary.main', bgcolor: 'action.hover' },
+                                '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
+                                '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+                            }}
+                        >
+                            <Typography
+                                variant="caption"
+                                sx={{
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                    letterSpacing: '0.04em',
+                                    textTransform: 'uppercase',
+                                    color: 'text.secondary',
+                                }}
+                            >
+                                {card.label}
+                            </Typography>
+                            <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.1, color: 'text.primary' }}>
+                                {card.value}
+                            </Typography>
+                            {card.hint && (
+                                <Typography variant="caption" sx={{ fontSize: 11, color: 'text.secondary' }}>
+                                    {card.hint}
+                                </Typography>
+                            )}
+                        </ButtonBase>
+                    ))}
+                </Box>
+            )}
 
             {refreshing && <LinearProgress aria-label="Refreshing tenants" sx={{ height: 2, mb: 1 }} />}
 
