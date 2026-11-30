@@ -17,7 +17,7 @@ import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Chip from '@mui/material/Chip';
 import Skeleton from '@mui/material/Skeleton';
-import { useTheme } from '@mui/material/styles';
+import { alpha, useTheme } from '@mui/material/styles';
 import InventoryIcon from '@mui/icons-material/Inventory';
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
 import PeopleIcon from '@mui/icons-material/People';
@@ -106,9 +106,46 @@ export default function Dashboard({ stats, trends, recentOrders, recentMovements
     const ordersLoading = page.props.recentOrders === undefined || typeof page.props.recentOrders === 'function';
     const movementsLoading = page.props.recentMovements === undefined || typeof page.props.recentMovements === 'function';
     const textPrimary = palette.mode === 'dark' ? '#e2e8f0' : '#0f172a';
-    const lightBg = palette.mode === 'dark' ? palette.action.hover : '#f8fafc';
-    const hoverBg = palette.mode === 'dark' ? palette.action.selected : '#f8fafc';
-    const textMuted = palette.text.secondary;
+    const inkWhite = palette.common.white;
+    const inkMuted = alpha(inkWhite, 0.5);
+    const inkDivider = alpha(inkWhite, 0.1);
+    const inkRowDivider = alpha(inkWhite, 0.05);
+    const inkHover = alpha(inkWhite, 0.03);
+    const inkSurface = palette.ink.main;
+    const inkHeader = alpha(inkWhite, 0.02);
+
+    const statusChipSx = (color) => ({
+        bgcolor: alpha(color, 0.12),
+        border: `1px solid ${alpha(color, 0.3)}`,
+        color,
+        fontWeight: 700,
+        height: 24,
+        fontSize: 11,
+        letterSpacing: '0.08em',
+        textTransform: 'uppercase',
+    });
+
+    const cellSx = { color: inkWhite, fontSize: 13, px: 2.5, py: 1.75 };
+    const mutedCellSx = { ...cellSx, color: inkMuted };
+    const numericCellSx = { ...cellSx, fontVariantNumeric: 'tabular-nums' };
+    const headCellSx = {
+        bgcolor: 'transparent',
+        borderBottom: 0,
+        color: inkMuted,
+        fontSize: 11,
+        fontWeight: 700,
+        letterSpacing: '0.2em',
+        px: 2.5,
+        py: 1.5,
+        textTransform: 'uppercase',
+    };
+    const rowSx = {
+        '& td': { borderBottom: `1px solid ${inkRowDivider}` },
+        '&:last-child td': { borderBottom: 0 },
+        '&:hover': { bgcolor: inkHover },
+        transition: 'background-color 150ms ease-out',
+        '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+    };
 
     return (
         <TenantLayout>
@@ -135,53 +172,76 @@ export default function Dashboard({ stats, trends, recentOrders, recentMovements
 
             <Grid container spacing={3}>
                 <Grid item xs={12} sm={12} md={6} lg={6}>
-                    <Paper sx={{ boxShadow: '0 1px 3px rgba(0,0,0,0.06)', borderTop: `3px solid ${palette.success.main}`, borderRadius: 2 }}>
-                        <Box sx={{ p: 3, pb: 1 }}>
-                            <Typography variant="subtitle1" sx={{ fontWeight: 700, color: textPrimary }}>
+                    <Paper sx={{
+                        bgcolor: inkSurface,
+                        border: `1px solid ${inkDivider}`,
+                        borderRadius: 0.25,
+                        boxShadow: 'none',
+                    }}>
+                        <Box sx={{ bgcolor: inkHeader, borderBottom: `1px solid ${inkDivider}`, px: 2.5, py: 2 }}>
+                            <Typography sx={{
+                                color: palette.brand[400],
+                                fontSize: 12,
+                                fontWeight: 700,
+                                letterSpacing: '0.2em',
+                                textTransform: 'uppercase',
+                            }}>
                                 Recent Orders
                             </Typography>
                         </Box>
-                        <TableContainer>
-                            <Table size="small">
+                        <TableContainer
+                            role="region"
+                            aria-label="Recent orders"
+                            tabIndex={0}
+                            sx={{
+                                overflowX: 'auto',
+                                '&:focus-visible': { outline: 'none', boxShadow: `inset 0 0 0 2px ${palette.brand[400]}` },
+                            }}
+                        >
+                            <Table size="small" sx={{ minWidth: 560 }}>
                                 <TableHead>
-                                    <TableRow sx={{ bgcolor: lightBg }}>
-                                        <TableCell sx={{ fontWeight: 700, fontSize: 11, color: textMuted, textTransform: 'uppercase' }}>Customer</TableCell>
-                                        <TableCell sx={{ fontWeight: 700, fontSize: 11, color: textMuted, textTransform: 'uppercase' }}>Total</TableCell>
-                                        <TableCell sx={{ fontWeight: 700, fontSize: 11, color: textMuted, textTransform: 'uppercase' }}>Status</TableCell>
-                                        <TableCell sx={{ fontWeight: 700, fontSize: 11, color: textMuted, textTransform: 'uppercase' }}>Date</TableCell>
+                                    <TableRow sx={{ borderBottom: `1px solid ${inkDivider}` }}>
+                                        <TableCell sx={headCellSx}>Customer</TableCell>
+                                        <TableCell sx={headCellSx}>Total</TableCell>
+                                        <TableCell sx={headCellSx}>Status</TableCell>
+                                        <TableCell sx={headCellSx}>Date</TableCell>
                                     </TableRow>
                                 </TableHead>
                                 <TableBody>
                                     {ordersLoading ? (
                                         <TableRow>
                                             <TableCell colSpan={4} sx={{ p: 0, border: 'none' }}>
-                                                <Box sx={{ p: 3 }}>
+                                                <Box sx={{ p: 2.5 }}>
                                                     {[1, 2, 3].map((i) => (
-                                                        <Skeleton key={i} variant="text" sx={{ mb: 1, height: 32 }} />
+                                                        <Skeleton key={i} variant="text" sx={{ bgcolor: alpha(inkWhite, 0.08), height: 28, mb: 1 }} />
                                                     ))}
                                                 </Box>
                                             </TableCell>
                                         </TableRow>
                                     ) : recentOrders.length === 0 ? (
                                         <TableRow>
-                                            <TableCell colSpan={4} sx={{ textAlign: 'center', py: 4, color: 'text.secondary' }}>
+                                            <TableCell colSpan={4} sx={{ ...cellSx, color: inkMuted, py: 6, textAlign: 'center' }}>
                                                 No orders yet
                                             </TableCell>
                                         </TableRow>
                                     ) : recentOrders.map((order) => (
-                                        <TableRow key={order.id} sx={{ '&:hover': { bgcolor: hoverBg } }}>
-                                            <TableCell sx={{ fontWeight: 600, fontSize: 13 }}>{order.customer_name}</TableCell>
-                                            <TableCell sx={{ fontSize: 13 }}>{formatMoney(order.total)}</TableCell>
-                                            <TableCell>
-                                                <Chip label={order.status} size="small"
-                                                    sx={{
-                                                        bgcolor: order.status === 'paid' ? palette.success.light : order.status === 'pending' ? palette.warning.light : palette.error.light,
-                                                        color: order.status === 'paid' ? palette.success.dark : order.status === 'pending' ? palette.warning.dark : palette.error.dark,
-                                                        fontWeight: 600, height: 24, fontSize: 12,
-                                                    }}
+                                        <TableRow key={order.id} sx={rowSx}>
+                                            <TableCell sx={{ ...cellSx, fontWeight: 600 }}>{order.customer_name}</TableCell>
+                                            <TableCell sx={numericCellSx}>{formatMoney(order.total)}</TableCell>
+                                            <TableCell sx={{ px: 2.5, py: 1.75 }}>
+                                                <Chip
+                                                    label={order.status}
+                                                    size="small"
+                                                    sx={statusChipSx(
+                                                        order.status === 'paid'
+                                                            ? palette.success.light
+                                                            : order.status === 'pending'
+                                                                ? palette.warning.light
+                                                                : palette.error.light,
+                                                    )}
                                                 />
                                             </TableCell>
-                                            <TableCell sx={{ color: textMuted, fontSize: 13 }}>{order.created_at}</TableCell>
+                                            <TableCell sx={mutedCellSx}>{order.created_at}</TableCell>
                                         </TableRow>
                                     ))}
                                 </TableBody>
@@ -191,53 +251,76 @@ export default function Dashboard({ stats, trends, recentOrders, recentMovements
                 </Grid>
 
                 <Grid item xs={12} sm={12} md={6} lg={6}>
-                    <Paper sx={{ boxShadow: '0 1px 3px rgba(0,0,0,0.06)', borderTop: `3px solid ${palette.primary.main}`, borderRadius: 2 }}>
-                        <Box sx={{ p: 3, pb: 1 }}>
-                            <Typography variant="subtitle1" sx={{ fontWeight: 700, color: textPrimary }}>
+                    <Paper sx={{
+                        bgcolor: inkSurface,
+                        border: `1px solid ${inkDivider}`,
+                        borderRadius: 0.25,
+                        boxShadow: 'none',
+                    }}>
+                        <Box sx={{ bgcolor: inkHeader, borderBottom: `1px solid ${inkDivider}`, px: 2.5, py: 2 }}>
+                            <Typography sx={{
+                                color: palette.brand[400],
+                                fontSize: 12,
+                                fontWeight: 700,
+                                letterSpacing: '0.2em',
+                                textTransform: 'uppercase',
+                            }}>
                                 Recent Inventory Movements
                             </Typography>
                         </Box>
-                        <TableContainer>
-                            <Table size="small">
+                        <TableContainer
+                            role="region"
+                            aria-label="Recent inventory movements"
+                            tabIndex={0}
+                            sx={{
+                                overflowX: 'auto',
+                                '&:focus-visible': { outline: 'none', boxShadow: `inset 0 0 0 2px ${palette.brand[400]}` },
+                            }}
+                        >
+                            <Table size="small" sx={{ minWidth: 560 }}>
                                 <TableHead>
-                                    <TableRow sx={{ bgcolor: lightBg }}>
-                                        <TableCell sx={{ fontWeight: 700, fontSize: 11, color: textMuted, textTransform: 'uppercase' }}>Product</TableCell>
-                                        <TableCell sx={{ fontWeight: 700, fontSize: 11, color: textMuted, textTransform: 'uppercase' }}>Warehouse</TableCell>
-                                        <TableCell sx={{ fontWeight: 700, fontSize: 11, color: textMuted, textTransform: 'uppercase' }}>Type</TableCell>
-                                        <TableCell sx={{ fontWeight: 700, fontSize: 11, color: textMuted, textTransform: 'uppercase' }}>Qty</TableCell>
+                                    <TableRow sx={{ borderBottom: `1px solid ${inkDivider}` }}>
+                                        <TableCell sx={headCellSx}>Product</TableCell>
+                                        <TableCell sx={headCellSx}>Warehouse</TableCell>
+                                        <TableCell sx={headCellSx}>Type</TableCell>
+                                        <TableCell sx={headCellSx}>Qty</TableCell>
                                     </TableRow>
                                 </TableHead>
                                 <TableBody>
                                     {movementsLoading ? (
                                         <TableRow>
                                             <TableCell colSpan={4} sx={{ p: 0, border: 'none' }}>
-                                                <Box sx={{ p: 3 }}>
+                                                <Box sx={{ p: 2.5 }}>
                                                     {[1, 2, 3].map((i) => (
-                                                        <Skeleton key={i} variant="text" sx={{ mb: 1, height: 32 }} />
+                                                        <Skeleton key={i} variant="text" sx={{ bgcolor: alpha(inkWhite, 0.08), height: 28, mb: 1 }} />
                                                     ))}
                                                 </Box>
                                             </TableCell>
                                         </TableRow>
                                     ) : recentMovements.length === 0 ? (
                                         <TableRow>
-                                            <TableCell colSpan={4} sx={{ textAlign: 'center', py: 4, color: 'text.secondary' }}>
+                                            <TableCell colSpan={4} sx={{ ...cellSx, color: inkMuted, py: 6, textAlign: 'center' }}>
                                                 No movements yet
                                             </TableCell>
                                         </TableRow>
                                     ) : recentMovements.map((m) => (
-                                        <TableRow key={m.id} sx={{ '&:hover': { bgcolor: hoverBg } }}>
-                                            <TableCell sx={{ fontWeight: 600, fontSize: 13 }}>{m.product_name}</TableCell>
-                                            <TableCell sx={{ fontSize: 13 }}>{m.warehouse_name}</TableCell>
-                                            <TableCell>
-                                                <Chip label={m.type} size="small"
-                                                    sx={{
-                                                        bgcolor: m.type === 'in' ? palette.success.light : m.type === 'out' ? palette.error.light : palette.warning.light,
-                                                        color: m.type === 'in' ? palette.success.dark : m.type === 'out' ? palette.error.dark : palette.warning.dark,
-                                                        fontWeight: 600, height: 24, fontSize: 12,
-                                                    }}
+                                        <TableRow key={m.id} sx={rowSx}>
+                                            <TableCell sx={{ ...cellSx, fontWeight: 600 }}>{m.product_name}</TableCell>
+                                            <TableCell sx={cellSx}>{m.warehouse_name}</TableCell>
+                                            <TableCell sx={{ px: 2.5, py: 1.75 }}>
+                                                <Chip
+                                                    label={m.type}
+                                                    size="small"
+                                                    sx={statusChipSx(
+                                                        m.type === 'in'
+                                                            ? palette.success.light
+                                                            : m.type === 'out'
+                                                                ? palette.brand[400]
+                                                                : palette.warning.light,
+                                                    )}
                                                 />
                                             </TableCell>
-                                            <TableCell sx={{ fontSize: 13 }}>{m.quantity}</TableCell>
+                                            <TableCell sx={numericCellSx}>{m.quantity}</TableCell>
                                         </TableRow>
                                     ))}
                                 </TableBody>
