@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Shared\Events;
 
+use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
-use Illuminate\Broadcasting\PublicChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
@@ -30,11 +30,11 @@ class DashboardUpdated implements ShouldBroadcastNow
         public readonly ?string $tenantKey = null,
     ) {}
 
-    public function broadcastOn(): PrivateChannel|PublicChannel
+    public function broadcastOn(): PrivateChannel|Channel
     {
         return $this->scope === 'tenant'
             ? new PrivateChannel('tenant-dashboard.'.($this->tenantKey ?? ''))
-            : new PublicChannel('admin-dashboard');
+            : new Channel('admin-dashboard');
     }
 
     public function broadcastAs(): string

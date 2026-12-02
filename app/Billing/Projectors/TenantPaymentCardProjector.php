@@ -6,6 +6,7 @@ namespace App\Billing\Projectors;
 
 use App\Models\Tenant;
 use App\Shared\Contracts\PaymentGatewayInterface;
+use App\Shared\Events\DashboardUpdated;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -107,6 +108,7 @@ class TenantPaymentCardProjector
             $attributes['pm_synced_at'] = now();
 
             $tenant->forceFill($attributes)->saveQuietly();
+            $this->broadcastAdminDashboardRefresh();
 
             return;
         }
@@ -131,6 +133,7 @@ class TenantPaymentCardProjector
         $attributes['pm_synced_at'] = now();
 
         $tenant->forceFill($attributes)->saveQuietly();
+        $this->broadcastAdminDashboardRefresh();
     }
 
     /**
@@ -191,6 +194,21 @@ class TenantPaymentCardProjector
             'pm_exp_year' => self::positiveIntOrNull($card['exp_year'] ?? null),
             'pm_card_count' => max(1, ($currentCardCount ?? 0) + 1),
         ];
+    }
+
+    /**
+     * `saveQuietly()` keeps the card projection out of the activity log, so the
+     * tenant observer never fires. Notify an open admin dashboard explicitly.
+     */
+    private function broadcastAdminDashboardRefresh(): void
+    {
+        try {
+            DashboardUpdated::dispatch('admin', 'Tenant', 'saved');
+        } catch (\Throwable $e) {
+            Log::warning('Failed to broadcast card projection update', [
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     /**

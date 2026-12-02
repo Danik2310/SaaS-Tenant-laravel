@@ -120,6 +120,7 @@ jobs:
               tests/Unit/Billing/TenantPaymentCardProjectorTest.php
               tests/Unit/Models/CategoryTest.php
               tests/Unit/PaymentMethodModelTest.php
+              tests/Unit/Shared/DashboardUpdatedTest.php
           - shard: 3
             files: >-
               tests/Feature/Admin/AdminProfileTest.php

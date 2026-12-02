@@ -8,7 +8,9 @@ use App\Billing\Notifications\PaymentMethodChanged;
 use App\Models\StripeWebhookEvent;
 use App\Models\Tenant;
 use App\Shared\Contracts\PaymentGatewayInterface;
+use App\Shared\Events\DashboardUpdated;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use InvalidArgumentException;
 use Mockery;
@@ -60,6 +62,33 @@ class StripeWebhookTest extends TestCase
             'id' => 'evt_card_added',
             'type' => 'payment_method.attached',
         ], 'mysql_central');
+    }
+
+    public function test_card_projection_broadcasts_an_admin_dashboard_refresh(): void
+    {
+        $tenant = Tenant::withoutEvents(fn () => Tenant::factory()->create([
+            'stripe_customer_id' => 'cus_webhook',
+        ]));
+
+        Event::fake([DashboardUpdated::class]);
+
+        $gateway = Mockery::mock(PaymentGatewayInterface::class);
+        $gateway->shouldReceive('verifyWebhookEvent')
+            ->once()
+            ->andReturn($this->event('evt_card_refresh', 'payment_method.attached'));
+        $this->app->instance(PaymentGatewayInterface::class, $gateway);
+
+        $this->postJson('/api/v1/webhooks/stripe', [], ['Stripe-Signature' => 't=test,v1=signature'])
+            ->assertOk();
+
+        Event::assertDispatched(
+            DashboardUpdated::class,
+            fn (DashboardUpdated $event): bool => $event->scope === 'admin'
+                && $event->model === 'Tenant'
+                && $event->action === 'saved'
+                && $event->tenantKey === null,
+        );
+        $this->assertSame('4242', $tenant->fresh()->pm_last_four);
     }
 
     public function test_retried_event_does_not_send_a_duplicate_confirmation(): void
