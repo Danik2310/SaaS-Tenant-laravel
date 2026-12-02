@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { MaterialReactTable } from 'material-react-table';
 import api from '@/services/api';
 import Box from '@mui/material/Box';
@@ -6,6 +6,7 @@ import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import Chip from '@mui/material/Chip';
 import Tooltip from '@mui/material/Tooltip';
+import LinearProgress from '@mui/material/LinearProgress';
 import InboxIcon from '@mui/icons-material/Inbox';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
@@ -73,9 +74,12 @@ function TenantCell({ cell, row }) {
     );
 }
 
-export default function Subscriptions({ initialSearch = '', onViewTenant }) {
+export default function Subscriptions({ initialSearch = '', onViewTenant, refreshToken = 0 }) {
     const [data, setData] = useState([]);
+    const dataRef = useRef(data);
+    dataRef.current = data;
     const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
     const [total, setTotal] = useState(0);
     const [error, setError] = useState(null);
     const { formatMoney } = useMoney();
@@ -93,8 +97,13 @@ export default function Subscriptions({ initialSearch = '', onViewTenant }) {
         api.get('/admin/api/plans-list').then(r => setPlans(r.data.plans ?? [])).catch(() => {});
     }, []);
 
-    const fetchSubscriptions = useCallback(async () => {
-        setLoading(true);
+    const fetchSubscriptions = useCallback(async ({ silent = false } = {}) => {
+        const showSkeleton = dataRef.current.length === 0;
+        if (!silent || showSkeleton) {
+            setLoading(true);
+        } else {
+            setRefreshing(true);
+        }
         setError(null);
         try {
             const params = new URLSearchParams();
@@ -133,15 +142,29 @@ export default function Subscriptions({ initialSearch = '', onViewTenant }) {
         } catch (err) {
             const message = 'Failed to fetch subscriptions';
             toast.error(message);
-            setError(message);
+            if (!silent || dataRef.current.length === 0) {
+                setError(message);
+            }
         } finally {
-            setLoading(false);
+            if (!silent || showSkeleton) {
+                setLoading(false);
+            } else {
+                setRefreshing(false);
+            }
         }
     }, [pagination, globalFilter, columnFilters, sorting]);
+
+    const fetchSubscriptionsRef = useRef(fetchSubscriptions);
+    fetchSubscriptionsRef.current = fetchSubscriptions;
 
     useEffect(() => {
         fetchSubscriptions();
     }, [fetchSubscriptions]);
+
+    useEffect(() => {
+        if (!refreshToken) return;
+        fetchSubscriptionsRef.current({ silent: true });
+    }, [refreshToken]);
 
     const columns = useMemo(() => [
         {
@@ -254,6 +277,8 @@ export default function Subscriptions({ initialSearch = '', onViewTenant }) {
                     Subscriptions
                 </Typography>
             </Box>
+
+            {refreshing && <LinearProgress aria-label="Refreshing subscriptions" sx={{ height: 2, mb: 1 }} />}
 
             {error ? (
                 <Box sx={{ p: 2, textAlign: 'center' }}>

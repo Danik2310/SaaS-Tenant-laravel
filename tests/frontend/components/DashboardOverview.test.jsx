@@ -113,6 +113,19 @@ describe('DashboardOverview', () => {
     expect(mockApi.get).toHaveBeenCalledWith('/admin/api/dashboard-stats');
   });
 
+  test('refetches stats when the live refresh token changes', async () => {
+    useAuthContextMock.mockReturnValue({ permissions: ['view tenants'] });
+    mockApi.get.mockResolvedValue(statsResponse);
+
+    const { rerender } = renderWithProviders(<DashboardOverview refreshToken={0} />);
+
+    await waitFor(() => expect(mockApi.get).toHaveBeenCalledTimes(1));
+
+    rerender(<DashboardOverview refreshToken={1} />);
+
+    await waitFor(() => expect(mockApi.get).toHaveBeenCalledTimes(2));
+  });
+
   test('shows fallback alert and skips stats fetch without view tenants permission', async () => {
     useAuthContextMock.mockReturnValue({ permissions: ['manage profile'] });
 

@@ -27,6 +27,7 @@ import CircularProgress from '@mui/material/CircularProgress';
 import ErrorBoundary from '@/Components/ErrorBoundary';
 import { useAuthContext } from '@/context/AuthContext';
 import ConfirmDialog from '@/Components/ConfirmDialog';
+import useDashboardLiveRefresh from '@/hooks/useDashboardLiveRefresh';
 import { rowMotionTimings } from '@/Components/tableMotion';
 
 let tenantListImport;
@@ -112,6 +113,10 @@ export default function Dashboard() {
     const [bulkLoading, setBulkLoading] = useState(false);
     const [refreshTrigger, setRefreshTrigger] = useState(0);
     const incrementRefreshTrigger = useCallback(() => setRefreshTrigger(r => r + 1), []);
+    const [liveRefreshToken, setLiveRefreshToken] = useState(0);
+    const incrementLiveRefreshToken = useCallback(() => setLiveRefreshToken(token => token + 1), []);
+    const liveRefreshEnabled = view === 'overview' || view === 'tenants' || view === 'subscriptions';
+    useDashboardLiveRefresh(incrementLiveRefreshToken, { enabled: liveRefreshEnabled });
     const refreshTimerRef = useRef(null);
     const scheduleBackgroundRefresh = useCallback(() => {
         window.clearTimeout(refreshTimerRef.current);
@@ -576,7 +581,7 @@ export default function Dashboard() {
                         )}
 
                         <ErrorBoundary fallbackMessage="Overview failed to load">
-                            {view === 'overview' && <DashboardOverview />}
+                            {view === 'overview' && <DashboardOverview refreshToken={liveRefreshToken} />}
                         </ErrorBoundary>
                         <ErrorBoundary fallbackMessage="Staff management failed to load">
                             {view === 'staff' && <Staff />}
@@ -604,7 +609,7 @@ export default function Dashboard() {
                             <ErrorBoundary fallbackMessage="Tenant management failed to load">
                                 <Box sx={{ display: showForm || editingTenant ? 'none' : 'block' }}>
                                     <TenantList
-                                        refreshTrigger={refreshTrigger}
+                                        refreshTrigger={refreshTrigger + liveRefreshToken}
                                         bulkLoading={bulkLoading}
                                         pendingRowIds={pendingRowIds}
                                         initialSearch={tenantSearch}
@@ -643,7 +648,7 @@ export default function Dashboard() {
                             </ErrorBoundary>
                         )}
                         <ErrorBoundary fallbackMessage="Subscriptions failed to load">
-                            {view === 'subscriptions' && <Subscriptions initialSearch={subscriptionSearch} onViewTenant={handleViewTenant} />}
+                            {view === 'subscriptions' && <Subscriptions initialSearch={subscriptionSearch} onViewTenant={handleViewTenant} refreshToken={liveRefreshToken} />}
                         </ErrorBoundary>
                         <ErrorBoundary fallbackMessage="Payment methods failed to load">
                             {view === 'payment-methods' && (

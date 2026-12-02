@@ -96,6 +96,19 @@ describe('Subscriptions', () => {
     });
   });
 
+  it('refetches silently when the live refresh token changes', async () => {
+    const subscriptionCalls = () => mockApi.get.mock.calls
+      .filter(([url]) => url.includes('/admin/api/subscriptions')).length;
+
+    const { rerender } = renderWithProviders(<Subscriptions refreshToken={0} />);
+
+    await waitFor(() => expect(subscriptionCalls()).toBe(1));
+
+    rerender(<Subscriptions refreshToken={1} />);
+
+    await waitFor(() => expect(subscriptionCalls()).toBe(2));
+  });
+
   it('renders subscription table rows from API data', async () => {
     renderWithProviders(<Subscriptions />);
 

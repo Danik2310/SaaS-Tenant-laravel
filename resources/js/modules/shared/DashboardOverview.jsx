@@ -321,7 +321,7 @@ const AttentionItem = ({ label, value, color, testId }) => (
     </Box>
 );
 
-export default function DashboardOverview() {
+export default function DashboardOverview({ refreshToken = 0 }) {
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
     const isTablet = useMediaQuery(theme.breakpoints.down('md'));
@@ -400,6 +400,9 @@ export default function DashboardOverview() {
         }
     }, [showDeleted]);
 
+    const fetchStatsRef = useRef(fetchStats);
+    fetchStatsRef.current = fetchStats;
+
     useEffect(() => {
         if (!canViewStats) {
             setLoading(false);
@@ -409,17 +412,9 @@ export default function DashboardOverview() {
     }, [fetchStats, canViewStats]);
 
     useEffect(() => {
-        if (!canViewStats || !window.Echo) return undefined;
-
-        const subscription = window.Echo
-            .channel('admin-dashboard')
-            .listen('.dashboard.updated', fetchStats);
-
-        return () => {
-            subscription?.stop?.();
-            window.Echo.leave('admin-dashboard');
-        };
-    }, [canViewStats, fetchStats]);
+        if (!canViewStats || !refreshToken) return;
+        fetchStatsRef.current();
+    }, [canViewStats, refreshToken]);
 
     if (!canViewStats) {
         return (
