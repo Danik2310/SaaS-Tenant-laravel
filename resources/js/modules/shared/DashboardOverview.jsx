@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import api from '../../services/api';
 import { useAuthContext } from '../../context/AuthContext';
 import Alert from '@mui/material/Alert';
@@ -384,15 +384,7 @@ export default function DashboardOverview() {
         legendAnimationsRef.current.forEach((animation) => animation?.cancel?.());
     }, []);
 
-    useEffect(() => {
-        if (!canViewStats) {
-            setLoading(false);
-            return;
-        }
-        fetchStats();
-    }, [showDeleted, canViewStats]);
-
-    const fetchStats = async () => {
+    const fetchStats = useCallback(async () => {
         try {
             const params = showDeleted ? '?trashed=1' : '';
             const res = await api.get(`/admin/api/dashboard-stats${params}`);
@@ -406,7 +398,28 @@ export default function DashboardOverview() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [showDeleted]);
+
+    useEffect(() => {
+        if (!canViewStats) {
+            setLoading(false);
+            return;
+        }
+        fetchStats();
+    }, [fetchStats, canViewStats]);
+
+    useEffect(() => {
+        if (!canViewStats || !window.Echo) return undefined;
+
+        const subscription = window.Echo
+            .channel('admin-dashboard')
+            .listen('.dashboard.updated', fetchStats);
+
+        return () => {
+            subscription?.stop?.();
+            window.Echo.leave('admin-dashboard');
+        };
+    }, [canViewStats, fetchStats]);
 
     if (!canViewStats) {
         return (

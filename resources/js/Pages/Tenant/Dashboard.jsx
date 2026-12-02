@@ -1,5 +1,6 @@
+import { useEffect } from 'react';
 import TenantLayout from '@/Layouts/TenantLayout';
-import { Head, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { useMoney } from '@/shared/money';
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
@@ -101,6 +102,23 @@ function LazyTable({ data, loading, emptyMessage, columns, renderRow }) {
 
 export default function Dashboard({ stats, trends, recentOrders, recentMovements }) {
     const page = usePage();
+    useEffect(() => {
+        const channelName = page.props.dashboard_channel;
+        if (!channelName || !window.Echo) return undefined;
+
+        const subscription = window.Echo
+            .private(channelName)
+            .listen('.dashboard.updated', () => {
+                router.reload({
+                    only: ['stats', 'trends', 'recentOrders', 'recentMovements'],
+                });
+            });
+
+        return () => {
+            subscription?.stop?.();
+            window.Echo.leave(channelName);
+        };
+    }, [page.props.dashboard_channel]);
     const { formatMoney } = useMoney('tenant');
     const { palette } = useTheme();
     const ordersLoading = page.props.recentOrders === undefined || typeof page.props.recentOrders === 'function';

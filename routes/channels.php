@@ -26,3 +26,7 @@ Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
 Broadcast::channel('tenant-notifications.{tenantKey}', function ($user, string $tenantKey) {
     return (string) tenant('id') === $tenantKey;
 });
+
+Broadcast::channel('tenant-dashboard.{tenantKey}', function ($user, string $tenantKey) {
+    return (string) tenant('id') === $tenantKey;
+});

@@ -69,6 +69,7 @@ class DashboardController extends Controller
         $previousCustomers = (int) ($previous->prev_customers ?? 0);
 
         return Inertia::render('Tenant/Dashboard', [
+            'dashboard_channel' => 'tenant-dashboard.'.tenant('id'),
             'stats' => [
                 'total_products' => $totalProducts,
                 'active_products' => $activeProducts,

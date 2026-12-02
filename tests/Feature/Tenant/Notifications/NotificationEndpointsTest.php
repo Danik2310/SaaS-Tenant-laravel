@@ -156,6 +156,21 @@ class NotificationEndpointsTest extends TestCase
                 'channel_name' => 'tenant-notifications.some-other-tenant',
             ])
             ->assertForbidden();
+
+        $this->actingAs($user)
+            ->post('/broadcasting/auth', [
+                'socket_id' => '123.456',
+                'channel_name' => 'tenant-dashboard.'.$this->tenant->id,
+            ])
+            ->assertOk()
+            ->assertJsonStructure(['auth']);
+
+        $this->actingAs($user)
+            ->post('/broadcasting/auth', [
+                'socket_id' => '123.456',
+                'channel_name' => 'tenant-dashboard.some-other-tenant',
+            ])
+            ->assertForbidden();
     }
 
     public function test_settings_require_manage_settings_permission(): void

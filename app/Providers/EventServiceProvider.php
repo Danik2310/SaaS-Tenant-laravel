@@ -31,6 +31,7 @@ use App\Observers\Tenant\UserObserver;
 use App\Observers\Tenant\WarehouseObserver;
 use App\Shared\Notifications\NotifyPasswordlessUserOnLogin;
 use App\Shared\Observers\ActivityLogObserver;
+use App\Shared\Observers\DashboardBroadcastObserver;
 use App\Shared\Support\ImpersonatedAdmin;
 use App\Tenants\Listeners\BroadcastTenantEmailVerified;
 use App\Tenants\Listeners\SendTenantVerificationEmail;
@@ -79,10 +80,14 @@ class EventServiceProvider extends ServiceProvider
     {
         // Central models
         Tenant::observe(ActivityLogObserver::class);
+        Tenant::observe(DashboardBroadcastObserver::class);
         Plan::observe(ActivityLogObserver::class);
+        Plan::observe(DashboardBroadcastObserver::class);
         AdminUser::observe(ActivityLogObserver::class);
+        AdminUser::observe(DashboardBroadcastObserver::class);
         PaymentMethod::observe(ActivityLogObserver::class);
         Subscription::observe(ActivityLogObserver::class);
+        Subscription::observe(DashboardBroadcastObserver::class);
         Role::observe(ActivityLogObserver::class);
         Permission::observe(ActivityLogObserver::class);
         Domain::observe(ActivityLogObserver::class);
@@ -96,6 +101,13 @@ class EventServiceProvider extends ServiceProvider
         Category::observe(ActivityLogObserver::class);
         Warehouse::observe(ActivityLogObserver::class);
         Setting::observe(ActivityLogObserver::class);
+        Customer::observe(DashboardBroadcastObserver::class);
+        Product::observe(DashboardBroadcastObserver::class);
+        Order::observe(DashboardBroadcastObserver::class);
+        Payment::observe(DashboardBroadcastObserver::class);
+        Category::observe(DashboardBroadcastObserver::class);
+        Warehouse::observe(DashboardBroadcastObserver::class);
+        InventoryMovement::observe(DashboardBroadcastObserver::class);
 
         // Tenant resource usage observers (event-driven incremental counting)
         User::observe(UserObserver::class);
