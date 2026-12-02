@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import { useMoney } from '@/shared/money';
 import PaymentHistoryDialog from './components/PaymentHistoryDialog';
 import { tableMotionSx, tableHeadCellSx, tableRowSx, iconButtonMotionSx as iconButtonSx } from '@/Components/tableMotion';
+import RefreshStatus from '@/Components/RefreshStatus';
 
 const STATUS_OPTIONS = [
     { text: 'Active', value: 'active' },
@@ -271,14 +272,17 @@ export default function Subscriptions({ initialSearch = '', onViewTenant, refres
     ], [plans]);
 
     return (
-        <Box>
-            <Box sx={{ mb: 2 }}>
+        <Box aria-busy={refreshing}>
+            <Box sx={{ mb: 2, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
                 <Typography variant="subtitle1" sx={{ fontWeight: 600, color: 'text.primary' }}>
                     Subscriptions
                 </Typography>
+                <RefreshStatus refreshing={refreshing} label="Updating subscriptions" />
             </Box>
 
-            {refreshing && <LinearProgress aria-label="Refreshing subscriptions" sx={{ height: 2, mb: 1 }} />}
+            <Box sx={{ height: 2, mb: 1 }}>
+                {refreshing && <LinearProgress aria-label="Refreshing subscriptions" sx={{ height: 2 }} />}
+            </Box>
 
             {error ? (
                 <Box sx={{ p: 2, textAlign: 'center' }}>

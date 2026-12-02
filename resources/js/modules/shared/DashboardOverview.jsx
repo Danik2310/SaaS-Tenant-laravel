@@ -8,6 +8,7 @@ import Typography from '@mui/material/Typography';
 import Grid from '@mui/material/Grid';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
+import LinearProgress from '@mui/material/LinearProgress';
 import Skeleton from '@mui/material/Skeleton';
 import Avatar from '@mui/material/Avatar';
 import Chip from '@mui/material/Chip';
@@ -47,6 +48,8 @@ import {
 import { Doughnut, Line } from 'react-chartjs-2';
 import usePrefersReducedMotion from '../../hooks/usePrefersReducedMotion';
 import { rowMotionTimings } from '@/Components/tableMotion';
+import AnimatedValue from '@/Components/AnimatedValue';
+import RefreshStatus from '@/Components/RefreshStatus';
 
 ChartJS.register(ArcElement, CategoryScale, Filler, LinearScale, LineElement, PointElement, ChartTooltip);
 
@@ -62,6 +65,21 @@ const metricMotion = {
         to: { opacity: 1 },
     },
     animation: 'overviewMetricIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both',
+};
+
+const recentRowMotion = {
+    '@keyframes recentRowIn': {
+        from: { opacity: 0, transform: 'translateY(4px)' },
+        to: { opacity: 1, transform: 'translateY(0)' },
+    },
+    '@keyframes recentRowFade': {
+        from: { opacity: 0 },
+        to: { opacity: 1 },
+    },
+    animation: 'recentRowIn 180ms cubic-bezier(0.23, 1, 0.32, 1) both',
+    '@media (prefers-reduced-motion: reduce)': {
+        animation: 'recentRowFade 140ms linear both',
+    },
 };
 
 const MONTH_RANGE_OPTIONS = [
@@ -199,7 +217,7 @@ const HeroMetric = ({ title, value, icon, color, subtitle, trend, invertTrend = 
                                 fontVariantNumeric: 'tabular-nums',
                             }}
                         >
-                            {value}
+                            <AnimatedValue value={value} />
                         </Typography>
                         <TrendBadge trend={trend} invertTrend={invertTrend} />
                     </Box>
@@ -278,7 +296,7 @@ const PulseItem = ({ title, value, icon, color, subtitle, trend, invertTrend = f
                     component="span"
                     sx={{ fontSize: { xs: 18, sm: 19 }, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
                 >
-                    {value}
+                    <AnimatedValue value={value} />
                 </Typography>
                 <TrendBadge trend={trend} invertTrend={invertTrend} />
             </Box>
@@ -312,7 +330,7 @@ const AttentionItem = ({ label, value, color, testId }) => (
         <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: color, flexShrink: 0, mt: { xs: '3px', sm: 0 } }} />
         <Box sx={{ minWidth: 0 }}>
             <Typography component="span" sx={{ fontSize: 18, fontWeight: 700, fontFamily: 'inherit' }}>
-                {value}
+                <AnimatedValue value={value} />
             </Typography>
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.2 }}>
                 {label}
@@ -328,7 +346,10 @@ export default function DashboardOverview({ refreshToken = 0 }) {
     const { permissions = [] } = useAuthContext();
     const canViewStats = permissions.includes('view tenants');
     const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
     const [stats, setStats] = useState(null);
+    const statsRef = useRef(stats);
+    statsRef.current = stats;
     const [trends, setTrends] = useState({});
     const [recentTenants, setRecentTenants] = useState([]);
     const [tenantsByMonth, setTenantsByMonth] = useState([]);
@@ -384,7 +405,8 @@ export default function DashboardOverview({ refreshToken = 0 }) {
         legendAnimationsRef.current.forEach((animation) => animation?.cancel?.());
     }, []);
 
-    const fetchStats = useCallback(async () => {
+    const fetchStats = useCallback(async ({ silent = false } = {}) => {
+        if (silent) setRefreshing(true);
         try {
             const params = showDeleted ? '?trashed=1' : '';
             const res = await api.get(`/admin/api/dashboard-stats${params}`);
@@ -396,7 +418,8 @@ export default function DashboardOverview({ refreshToken = 0 }) {
         } catch (err) {
             console.error('Failed to fetch dashboard stats:', err);
         } finally {
-            setLoading(false);
+            if (silent) setRefreshing(false);
+            else setLoading(false);
         }
     }, [showDeleted]);
 
@@ -412,8 +435,8 @@ export default function DashboardOverview({ refreshToken = 0 }) {
     }, [fetchStats, canViewStats]);
 
     useEffect(() => {
-        if (!canViewStats || !refreshToken) return;
-        fetchStatsRef.current();
+        if (!canViewStats || !refreshToken || !statsRef.current) return;
+        fetchStatsRef.current({ silent: true });
     }, [canViewStats, refreshToken]);
 
     if (!canViewStats) {
@@ -431,7 +454,7 @@ export default function DashboardOverview({ refreshToken = 0 }) {
 
     if (loading) {
         return (
-            <Box>
+            <Box aria-busy="true">
                 <Grid container spacing={2} sx={{ mb: 3 }}>
                     {[1, 2, 3].map((i) => (
                         <Grid size={{ xs: 12, sm: 6, md: 4 }} key={i}>
@@ -552,6 +575,7 @@ export default function DashboardOverview({ refreshToken = 0 }) {
     const growthChartOptions = {
         responsive: true,
         maintainAspectRatio: false,
+        animation: prefersReducedMotion ? false : { duration: 260, easing: 'easeOutQuart' },
         interaction: { mode: 'index', intersect: false },
         plugins: {
             legend: { display: false },
@@ -598,6 +622,7 @@ export default function DashboardOverview({ refreshToken = 0 }) {
     const statusChartOptions = {
         responsive: true,
         maintainAspectRatio: false,
+        animation: prefersReducedMotion ? false : { duration: 260, easing: 'easeOutQuart' },
         cutout: '65%',
         plugins: {
             legend: { display: false },
@@ -624,7 +649,7 @@ export default function DashboardOverview({ refreshToken = 0 }) {
     };
 
     return (
-        <Box>
+        <Box aria-busy={refreshing}>
             <Box
                 sx={{
                     display: 'flex',
@@ -643,25 +668,32 @@ export default function DashboardOverview({ refreshToken = 0 }) {
                         Operations at a glance
                     </Typography>
                 </Box>
-                <Select
-                    data-testid="growth-period-filter"
-                    size="small"
-                    value={monthRange}
-                    onChange={(event) => setMonthRange(event.target.value)}
-                    inputProps={{ 'aria-label': 'Filter tenant growth by time period' }}
-                    sx={{
-                        minWidth: { xs: 140, sm: 160 },
-                        bgcolor: 'background.paper',
-                        fontSize: 12,
-                        '& .MuiSelect-select': { py: 0.75, fontSize: 12 },
-                    }}
-                >
-                    {MONTH_RANGE_OPTIONS.map((option) => (
-                        <MenuItem key={option.value} value={option.value} sx={{ fontSize: 13 }}>
-                            {option.label}
-                        </MenuItem>
-                    ))}
-                </Select>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 1.5 }, flexWrap: 'wrap' }}>
+                    <RefreshStatus refreshing={refreshing} label="Updating dashboard" />
+                    <Select
+                        data-testid="growth-period-filter"
+                        size="small"
+                        value={monthRange}
+                        onChange={(event) => setMonthRange(event.target.value)}
+                        inputProps={{ 'aria-label': 'Filter tenant growth by time period' }}
+                        sx={{
+                            minWidth: { xs: 140, sm: 160 },
+                            bgcolor: 'background.paper',
+                            fontSize: 12,
+                            '& .MuiSelect-select': { py: 0.75, fontSize: 12 },
+                        }}
+                    >
+                        {MONTH_RANGE_OPTIONS.map((option) => (
+                            <MenuItem key={option.value} value={option.value} sx={{ fontSize: 13 }}>
+                                {option.label}
+                            </MenuItem>
+                        ))}
+                    </Select>
+                </Box>
+            </Box>
+
+            <Box sx={{ height: 2, mb: 1 }}>
+                {refreshing && <LinearProgress aria-label="Refreshing dashboard" sx={{ height: 2 }} />}
             </Box>
 
             <SectionHeading
@@ -825,7 +857,7 @@ export default function DashboardOverview({ refreshToken = 0 }) {
                             </Box>
                             <Box sx={{ textAlign: { xs: 'left', sm: 'right' }, flexShrink: 0 }}>
                                 <Typography component="span" sx={{ fontSize: 22, fontWeight: 700, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
-                                    {formattedMonthlyData[formattedMonthlyData.length - 1]?.Tenants ?? 0}
+                                    <AnimatedValue value={formattedMonthlyData[formattedMonthlyData.length - 1]?.Tenants ?? 0} />
                                 </Typography>
                                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
                                     new this month
@@ -915,7 +947,7 @@ export default function DashboardOverview({ refreshToken = 0 }) {
                                                 whiteSpace: 'nowrap',
                                             }}
                                         >
-                                            {`${stats?.total_tenants ?? 0} tenants`}
+                                            <AnimatedValue value={`${stats?.total_tenants ?? 0} tenants`} />
                                         </Typography>
                                     </Box>
                                 </Box>
@@ -1015,6 +1047,7 @@ export default function DashboardOverview({ refreshToken = 0 }) {
                                         key={tenant.domain}
                                         data-testid="recent-tenant-row"
                                         sx={{
+                                            ...recentRowMotion,
                                             '&:last-child td, &:last-child th': { border: 0 },
                                             transition: 'background-color 150ms ease-out',
                                             '&:hover': { bgcolor: 'background.default' },

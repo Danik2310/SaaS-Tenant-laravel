@@ -281,6 +281,7 @@ describe('TenantList', () => {
     expect(screen.getByText('Beta Ltd')).toBeInTheDocument();
     expect(document.querySelectorAll('.MuiSkeleton-root')).toHaveLength(0);
     expect(screen.getByRole('progressbar', { name: /refreshing tenants/i })).toBeInTheDocument();
+    expect(screen.getByText('Updating tenants')).toBeInTheDocument();
 
     resolveRefresh(listResponse);
     await waitFor(() => {

@@ -109,6 +109,42 @@ describe('Subscriptions', () => {
     await waitFor(() => expect(subscriptionCalls()).toBe(2));
   });
 
+  it('keeps rows visible and shows refresh feedback during a live refresh', async () => {
+    const subscriptionCalls = () => mockApi.get.mock.calls
+      .filter(([url]) => url.includes('/admin/api/subscriptions')).length;
+
+    const { rerender } = renderWithProviders(<Subscriptions refreshToken={0} />);
+
+    await waitFor(() => expect(subscriptionCalls()).toBe(1));
+    expect(screen.getByText('Acme Corp')).toBeInTheDocument();
+
+    let resolveRefresh;
+    mockApi.get.mockImplementation((url) => {
+      if (url.includes('/admin/api/subscriptions')) {
+        return new Promise((resolve) => {
+          resolveRefresh = resolve;
+        });
+      }
+      if (url.includes('/plans-list')) {
+        return Promise.resolve({ data: { plans: mockPlans } });
+      }
+      return Promise.resolve({ data: {} });
+    });
+
+    rerender(<Subscriptions refreshToken={1} />);
+
+    await waitFor(() => expect(subscriptionCalls()).toBe(2));
+    expect(screen.getByText('Updating subscriptions')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: /refreshing subscriptions/i })).toBeInTheDocument();
+    expect(screen.getByText('Acme Corp')).toBeInTheDocument();
+
+    resolveRefresh({ data: { subscriptions: mockSubscriptions, total: 3 } });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('progressbar', { name: /refreshing subscriptions/i })).not.toBeInTheDocument();
+    });
+  });
+
   it('renders subscription table rows from API data', async () => {
     renderWithProviders(<Subscriptions />);
 

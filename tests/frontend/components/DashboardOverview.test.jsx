@@ -126,6 +126,40 @@ describe('DashboardOverview', () => {
     await waitFor(() => expect(mockApi.get).toHaveBeenCalledTimes(2));
   });
 
+  test('shows a live refresh indicator while stats refetch and updates the value', async () => {
+    useAuthContextMock.mockReturnValue({ permissions: ['view tenants'] });
+    mockApi.get.mockResolvedValue(statsResponse);
+
+    const { rerender } = renderWithProviders(<DashboardOverview refreshToken={0} />);
+
+    expect(await screen.findByText('12')).toBeInTheDocument();
+
+    let resolveRefresh;
+    mockApi.get.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveRefresh = resolve;
+    }));
+
+    rerender(<DashboardOverview refreshToken={1} />);
+
+    expect(await screen.findByText('Updating dashboard')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: /refreshing dashboard/i })).toBeInTheDocument();
+
+    resolveRefresh({
+      data: {
+        ...statsResponse.data,
+        stats: {
+          ...statsResponse.data.stats,
+          total_tenants: 13,
+        },
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('progressbar', { name: /refreshing dashboard/i })).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('13')).toBeInTheDocument();
+  });
+
   test('shows fallback alert and skips stats fetch without view tenants permission', async () => {
     useAuthContextMock.mockReturnValue({ permissions: ['manage profile'] });
 
