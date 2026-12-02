@@ -16,11 +16,12 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AdminAuthSetup;
+use Tests\Support\SeedsWorldFixture;
 use Tests\TestCase;
 
 class TenantLifecycleTest extends TestCase
 {
-    use AdminAuthSetup, RefreshDatabase;
+    use AdminAuthSetup, RefreshDatabase, SeedsWorldFixture;
 
     protected array $createdTenantDbNames = [];
 
@@ -880,6 +881,37 @@ class TenantLifecycleTest extends TestCase
             ->assertJsonPath('tenant.usage.utilization.users', 80)
             ->assertJsonPath('tenant.usage.storage_kb', 512)
             ->assertJsonPath('tenant.usage.over_limit', false);
+    }
+
+    public function test_admin_location_endpoints_serve_catalog_and_cities(): void
+    {
+        $this->setUpAdminAuth();
+        $this->seedWorldFixture();
+
+        $this->getJson('/admin/api/locations/catalog')
+            ->assertOk()
+            ->assertJsonFragment(['code' => 'US', 'name' => 'United States'])
+            ->assertJsonPath('data.states.US', ['California', 'Illinois']);
+
+        $this->getJson('/admin/api/locations/cities?country=United States&state=Illinois')
+            ->assertOk()
+            ->assertExactJson(['data' => ['Chicago', 'New Chicago', 'Springfield']]);
+
+        $this->getJson('/admin/api/locations/cities?country=Atlantis')
+            ->assertOk()
+            ->assertExactJson(['data' => []]);
+
+        $viewerRole = Role::firstOrCreate(['name' => 'tenant-viewer', 'guard_name' => 'admin']);
+        $viewerRole->givePermissionTo(Permission::firstOrCreate([
+            'name' => 'view tenants',
+            'guard_name' => 'admin',
+        ]));
+        $viewer = AdminUser::factory()->create();
+        $viewer->assignRole($viewerRole);
+
+        $this->actingAs($viewer, 'admin')
+            ->getJson('/admin/api/locations/catalog')
+            ->assertForbidden();
     }
 
     public function test_tenant_list_includes_subscription_ends_at(): void

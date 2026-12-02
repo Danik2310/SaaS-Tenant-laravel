@@ -22,6 +22,7 @@ use App\Shared\Http\Controllers\Admin\ImpersonationController;
 use App\Shared\Http\Controllers\Admin\RolePermissionController;
 use App\Shared\Http\Controllers\Admin\SettingController;
 use App\Shared\Http\Controllers\Admin\StaffController;
+use App\Tenants\Http\Controllers\Admin\AdminLocationController;
 use App\Tenants\Http\Controllers\Admin\TenantController;
 use App\Tenants\Http\Controllers\Admin\TenantDomainController;
 use App\Tenants\Http\Controllers\Admin\TenantMetricsController;
@@ -229,6 +230,8 @@ Route::middleware(['central.domain', 'jwt.cookie', 'session.expiry:admin', 'jwt.
     Route::delete('/api/tenants/{id}/domains/{domainId}', [TenantDomainController::class, 'destroy'])->middleware(PermissionNames::middleware([PermissionNames::EDIT_TENANTS], 'admin'));
 
     // Lightweight dropdown endpoints - reference data used across permission boundaries
+    Route::get('/api/locations/catalog', [AdminLocationController::class, 'catalog'])->middleware(PermissionNames::middleware([PermissionNames::EDIT_TENANTS], 'admin'));
+    Route::get('/api/locations/cities', [AdminLocationController::class, 'cities'])->middleware(PermissionNames::middleware([PermissionNames::EDIT_TENANTS], 'admin'));
     Route::get('/api/tenants-list', [TenantController::class, 'tenants'])->middleware(PermissionNames::middleware([PermissionNames::VIEW_TENANTS], 'admin'));
     Route::get('/api/plans-list', [TenantController::class, 'plans'])->middleware(PermissionNames::middleware([PermissionNames::VIEW_PLANS, PermissionNames::VIEW_SUBSCRIPTIONS, PermissionNames::CREATE_TENANTS, PermissionNames::EDIT_TENANTS], 'admin'));
 

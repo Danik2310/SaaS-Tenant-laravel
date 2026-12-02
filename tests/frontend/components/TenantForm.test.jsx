@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import React from 'react';
-import { renderWithProviders, screen, fireEvent, waitFor } from '../test-utils';
+import { renderWithProviders, screen, fireEvent, waitFor, within } from '../test-utils';
 import TenantForm from '@/modules/tenants/TenantForm';
 import { mockPlans } from '../fixtures';
 import { toast } from 'sonner';
@@ -16,6 +16,23 @@ vi.mock('sonner', () => ({
 
 const mockOnSubmit = vi.fn();
 const mockOnCancel = vi.fn();
+
+const locationCatalog = {
+  countries: [
+    { code: 'US', name: 'United States' },
+    { code: 'IT', name: 'Italy' },
+  ],
+  states: {
+    US: ['California', 'Illinois'],
+    IT: ['Latina'],
+  },
+};
+
+const cityLists = {
+  'United States|Illinois': ['Chicago', 'New Chicago', 'Springfield'],
+  'United States|California': ['Los Angeles'],
+  'Italy|Latina': ['Latina'],
+};
 
 function renderCreate() {
   return renderWithProviders(
@@ -33,10 +50,42 @@ function renderEdit() {
   );
 }
 
+function renderEditWithLocation(overrides = {}) {
+  return renderWithProviders(
+    <TenantForm
+      tenant={{
+        id: 't-2',
+        name: 'Acme Corp',
+        email: 'admin@acme.com',
+        domain: 'acme.sasapp',
+        plan: { id: 2 },
+        country: 'United States',
+        state: 'Illinois',
+        city: 'Springfield',
+        ...overrides,
+      }}
+      onSubmit={mockOnSubmit}
+      onCancel={mockOnCancel}
+    />
+  );
+}
+
 describe('TenantForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockApi.get.mockResolvedValue({ data: { plans: mockPlans } });
+    mockApi.get.mockImplementation((url, config = {}) => {
+      if (url === '/admin/api/plans-list') {
+        return Promise.resolve({ data: { plans: mockPlans } });
+      }
+      if (url === '/admin/api/locations/catalog') {
+        return Promise.resolve({ data: { data: locationCatalog } });
+      }
+      if (url === '/admin/api/locations/cities') {
+        const key = `${config.params?.country}|${config.params?.state ?? ''}`;
+        return Promise.resolve({ data: { data: cityLists[key] ?? [] } });
+      }
+      return Promise.resolve({ data: {} });
+    });
   });
 
   test('renders create form with all fields', async () => {
@@ -119,7 +168,7 @@ describe('TenantForm', () => {
     fireEvent.change(screen.getByPlaceholderText('e.g., Acme Corp'), { target: { value: 'NewCo' } });
     fireEvent.change(screen.getByPlaceholderText('admin@tenant.com'), { target: { value: 'admin@newco.com' } });
     fireEvent.change(screen.getByPlaceholderText('acme.sasapp'), { target: { value: 'newco.sasapp' } });
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: '2' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Plan' }), { target: { value: '2' } });
 
     fireEvent.click(screen.getByText('Create Tenant'));
 
@@ -164,7 +213,7 @@ describe('TenantForm', () => {
     fireEvent.change(screen.getByPlaceholderText('IL'), { target: { value: 'IL' } });
     fireEvent.change(screen.getByPlaceholderText('62701'), { target: { value: '62701' } });
     fireEvent.change(screen.getByPlaceholderText('United States'), { target: { value: 'United States' } });
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: '2' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Plan' }), { target: { value: '2' } });
 
     fireEvent.click(screen.getByText('Create Tenant'));
 
@@ -245,5 +294,91 @@ describe('TenantForm', () => {
 
     fireEvent.click(screen.getByText('Cancel'));
     expect(mockOnCancel).toHaveBeenCalled();
+  });
+
+  test('edit form uses cascading location selectors and submits selected values', async () => {
+    mockOnSubmit.mockResolvedValue();
+    renderEditWithLocation();
+
+    const country = await screen.findByRole('combobox', { name: 'Country' });
+    const state = screen.getByRole('combobox', { name: 'State / Province' });
+    const city = screen.getByRole('combobox', { name: 'City' });
+
+    expect(country).toHaveValue('United States');
+    expect(state).toHaveValue('Illinois');
+    expect(city).toHaveValue('Springfield');
+
+    await waitFor(() => {
+      expect(within(city).getByRole('option', { name: 'Chicago' })).toBeInTheDocument();
+    });
+
+    fireEvent.change(city, { target: { value: 'Chicago' } });
+    fireEvent.click(screen.getByText('Update Tenant'));
+
+    await waitFor(() => {
+      expect(mockOnSubmit).toHaveBeenCalledWith(expect.objectContaining({
+        id: 't-2',
+        country: 'United States',
+        state: 'Illinois',
+        city: 'Chicago',
+      }));
+    });
+  }, 20000);
+
+  test('changing country and state resets the downstream location fields', async () => {
+    renderEditWithLocation();
+
+    const country = await screen.findByRole('combobox', { name: 'Country' });
+    const state = screen.getByRole('combobox', { name: 'State / Province' });
+    const city = screen.getByRole('combobox', { name: 'City' });
+
+    await waitFor(() => {
+      expect(within(city).getByRole('option', { name: 'Springfield' })).toBeInTheDocument();
+    });
+
+    fireEvent.change(country, { target: { value: 'Italy' } });
+    expect(state).toHaveValue('');
+    expect(city).toHaveValue('');
+
+    await waitFor(() => {
+      expect(within(state).getByRole('option', { name: 'Latina' })).toBeInTheDocument();
+    });
+
+    fireEvent.change(state, { target: { value: 'Latina' } });
+    await waitFor(() => {
+      expect(within(city).getByRole('option', { name: 'Latina' })).toBeInTheDocument();
+    });
+  }, 20000);
+
+  test('keeps saved location values that are not in the catalogue', async () => {
+    mockOnSubmit.mockResolvedValue();
+    renderEditWithLocation({ country: 'Atlantis', state: 'Old State', city: 'Oldtown' });
+
+    const country = await screen.findByRole('combobox', { name: 'Country' });
+    const state = screen.getByRole('combobox', { name: 'State / Province' });
+    const city = screen.getByRole('combobox', { name: 'City' });
+
+    expect(within(country).getByRole('option', { name: 'Saved: Atlantis' })).toBeInTheDocument();
+    expect(within(state).getByRole('option', { name: 'Saved: Old State' })).toBeInTheDocument();
+    expect(within(city).getByRole('option', { name: 'Saved: Oldtown' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Update Tenant'));
+
+    await waitFor(() => {
+      expect(mockOnSubmit).toHaveBeenCalledWith(expect.objectContaining({
+        country: 'Atlantis',
+        state: 'Old State',
+        city: 'Oldtown',
+      }));
+    });
+  }, 20000);
+
+  test('create form keeps plain text location inputs', () => {
+    renderCreate();
+
+    expect(screen.getByPlaceholderText('Springfield')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('IL')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('United States')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'City' })).not.toBeInTheDocument();
   });
 });

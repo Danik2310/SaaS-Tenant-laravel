@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useForm } from '@inertiajs/react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -35,6 +35,12 @@ export default function TenantForm({ tenant = null, onSubmit, onCancel }) {
     const [plansLoading, setPlansLoading] = useState(false);
     const [error, setError] = useState(null);
     const [loading, setLoading] = useState(false);
+    const [catalog, setCatalog] = useState({ countries: [], states: {} });
+    const [catalogLoading, setCatalogLoading] = useState(Boolean(tenant));
+    const [cities, setCities] = useState([]);
+    const [citiesLoading, setCitiesLoading] = useState(false);
+    const [citiesError, setCitiesError] = useState(false);
+    const cityRequestId = useRef(0);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -59,6 +65,116 @@ export default function TenantForm({ tenant = null, onSubmit, onCancel }) {
 
         return () => controller.abort();
     }, []);
+
+    useEffect(() => {
+        if (!tenant) return undefined;
+
+        const controller = new AbortController();
+        setCatalogLoading(true);
+
+        api.get('/admin/api/locations/catalog', { signal: controller.signal })
+            .then(({ data }) => {
+                if (controller.signal.aborted) return;
+                setCatalog({
+                    countries: data?.data?.countries ?? [],
+                    states: data?.data?.states ?? {},
+                });
+            })
+            .catch(() => {
+                if (!controller.signal.aborted) setCitiesError(true);
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) setCatalogLoading(false);
+            });
+
+        return () => controller.abort();
+    }, [tenant?.id]);
+
+    useEffect(() => {
+        if (!tenant) return undefined;
+
+        if (!data.country) {
+            cityRequestId.current += 1;
+            setCities([]);
+            setCitiesLoading(false);
+            setCitiesError(false);
+            return undefined;
+        }
+
+        const requestId = ++cityRequestId.current;
+        const controller = new AbortController();
+        setCitiesLoading(true);
+
+        const timer = setTimeout(() => {
+            api.get('/admin/api/locations/cities', {
+                params: { country: data.country, state: data.state || undefined },
+                signal: controller.signal,
+            })
+                .then(({ data: payload }) => {
+                    if (requestId === cityRequestId.current && !controller.signal.aborted) {
+                        setCities(payload?.data ?? []);
+                        setCitiesError(false);
+                    }
+                })
+                .catch(() => {
+                    if (requestId === cityRequestId.current && !controller.signal.aborted) {
+                        setCities([]);
+                        setCitiesError(true);
+                    }
+                })
+                .finally(() => {
+                    if (requestId === cityRequestId.current && !controller.signal.aborted) {
+                        setCitiesLoading(false);
+                    }
+                });
+        }, 200);
+
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
+    }, [tenant?.id, data.country, data.state]);
+
+    const countryCode = useMemo(
+        () => catalog.countries.find((country) => country.name === data.country)?.code ?? null,
+        [catalog.countries, data.country]
+    );
+
+    const countryOptions = useMemo(() => {
+        const options = catalog.countries.map((country) => ({ value: country.name, label: country.name }));
+        if (data.country && !options.some((option) => option.value === data.country)) {
+            options.push({ value: data.country, label: `Saved: ${data.country}` });
+        }
+        return options;
+    }, [catalog.countries, data.country]);
+
+    const stateOptions = useMemo(() => {
+        const options = (countryCode ? catalog.states[countryCode] ?? [] : [])
+            .map((name) => ({ value: name, label: name }));
+        if (data.state && !options.some((option) => option.value === data.state)) {
+            options.push({ value: data.state, label: `Saved: ${data.state}` });
+        }
+        return options;
+    }, [catalog.states, countryCode, data.state]);
+
+    const cityOptions = useMemo(() => {
+        const options = cities.map((name) => ({ value: name, label: name }));
+        if (data.city && !options.some((option) => option.value === data.city)) {
+            options.push({ value: data.city, label: `Saved: ${data.city}` });
+        }
+        return options;
+    }, [cities, data.city]);
+
+    const handleCountryChange = (event) => {
+        setData('country', event.target.value);
+        setData('state', '');
+        setData('city', '');
+    };
+
+    const handleStateChange = (event) => {
+        setData('state', event.target.value);
+        setData('city', '');
+    };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -175,6 +291,7 @@ export default function TenantForm({ tenant = null, onSubmit, onCancel }) {
 
                 <FormInput label="Plan" hint={tenant ? "Change the tenant's subscription plan" : 'Assign a plan to this tenant (optional)'}>
                     <select
+                        aria-label="Plan"
                         value={data.plan_id}
                         onChange={(e) => setData('plan_id', e.target.value)}
                         disabled={plansLoading}
@@ -235,21 +352,75 @@ export default function TenantForm({ tenant = null, onSubmit, onCancel }) {
                     <input type="text" value={data.address_line2} onChange={(e) => setData('address_line2', e.target.value)} placeholder="Suite 400" />
                 </FormInput>
 
-                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' }, gap: 2 }}>
-                    <FormInput label="City" hint="City or locality">
-                        <input type="text" value={data.city} onChange={(e) => setData('city', e.target.value)} placeholder="Springfield" />
-                    </FormInput>
-                    <FormInput label="State / Province" hint="State, province, or region">
-                        <input type="text" value={data.state} onChange={(e) => setData('state', e.target.value)} placeholder="IL" />
-                    </FormInput>
-                    <FormInput label="Postal Code" hint="ZIP / postal code">
-                        <input type="text" value={data.postal_code} onChange={(e) => setData('postal_code', e.target.value)} placeholder="62701" />
-                    </FormInput>
-                </Box>
+                {tenant ? (
+                    <>
+                        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' }, gap: 2 }}>
+                            <FormInput label="Country" hint="Country of the registered address">
+                                <select
+                                    aria-label="Country"
+                                    value={data.country}
+                                    onChange={handleCountryChange}
+                                    disabled={catalogLoading}
+                                >
+                                    <option value="">{catalogLoading ? 'Loading countries…' : 'Select a country'}</option>
+                                    {countryOptions.map((option) => (
+                                        <option key={option.value} value={option.value}>{option.label}</option>
+                                    ))}
+                                </select>
+                            </FormInput>
+                            <FormInput label="State / Province" hint="State, province, or region">
+                                <select
+                                    aria-label="State / Province"
+                                    value={data.state}
+                                    onChange={handleStateChange}
+                                    disabled={!data.country}
+                                >
+                                    <option value="">Select a state</option>
+                                    {stateOptions.map((option) => (
+                                        <option key={option.value} value={option.value}>{option.label}</option>
+                                    ))}
+                                </select>
+                            </FormInput>
+                            <FormInput
+                                label="City"
+                                hint={citiesError ? 'City list unavailable; saved value kept' : 'City or locality'}
+                            >
+                                <select
+                                    aria-label="City"
+                                    value={data.city}
+                                    onChange={(e) => setData('city', e.target.value)}
+                                    disabled={!data.country || citiesLoading}
+                                >
+                                    <option value="">{citiesLoading ? 'Loading cities…' : 'Select a city'}</option>
+                                    {cityOptions.map((option) => (
+                                        <option key={option.value} value={option.value}>{option.label}</option>
+                                    ))}
+                                </select>
+                            </FormInput>
+                        </Box>
+                        <FormInput label="Postal Code" hint="ZIP / postal code">
+                            <input type="text" value={data.postal_code} onChange={(e) => setData('postal_code', e.target.value)} placeholder="62701" />
+                        </FormInput>
+                    </>
+                ) : (
+                    <>
+                        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' }, gap: 2 }}>
+                            <FormInput label="City" hint="City or locality">
+                                <input type="text" value={data.city} onChange={(e) => setData('city', e.target.value)} placeholder="Springfield" />
+                            </FormInput>
+                            <FormInput label="State / Province" hint="State, province, or region">
+                                <input type="text" value={data.state} onChange={(e) => setData('state', e.target.value)} placeholder="IL" />
+                            </FormInput>
+                            <FormInput label="Postal Code" hint="ZIP / postal code">
+                                <input type="text" value={data.postal_code} onChange={(e) => setData('postal_code', e.target.value)} placeholder="62701" />
+                            </FormInput>
+                        </Box>
 
-                <FormInput label="Country" hint="Country of the registered address">
-                    <input type="text" value={data.country} onChange={(e) => setData('country', e.target.value)} placeholder="United States" />
-                </FormInput>
+                        <FormInput label="Country" hint="Country of the registered address">
+                            <input type="text" value={data.country} onChange={(e) => setData('country', e.target.value)} placeholder="United States" />
+                        </FormInput>
+                    </>
+                )}
 
                 <FormActions>
                     <ButtonSecondary onClick={onCancel}>Cancel</ButtonSecondary>
