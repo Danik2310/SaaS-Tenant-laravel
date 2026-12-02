@@ -622,19 +622,19 @@ export default function Dashboard() {
                                         rowMenuActions={(tenant) => {
                                             if (tenant.is_deleted) {
                                                 return [
-                                                    { label: 'Restore', icon: <RestoreIcon fontSize="small" />, onClick: () => handleRestoreTenant(tenant) },
+                                                    { section: 'Danger zone', requires: 'restore tenants', label: 'Restore', icon: <RestoreIcon fontSize="small" />, onClick: () => handleRestoreTenant(tenant) },
                                                 ];
                                             }
                                             return [
                                                 { divider: true },
-                                                { label: tenant.status === 'Active' ? 'Suspend' : 'Activate', icon: <BlockIcon fontSize="small" />, onClick: () => tenant.status === 'Trial' ? handleOpenActivateTrial([tenant]) : handleToggleActive(tenant) },
-                                                { label: 'Change Plan', icon: <ChangeCircleIcon fontSize="small" />, onClick: () => setPlanChangeTenant(tenant) },
+                                                { section: 'Danger zone', requires: 'edit tenants', label: tenant.status === 'Active' ? 'Suspend' : 'Activate', icon: <BlockIcon fontSize="small" />, onClick: () => tenant.status === 'Trial' ? handleOpenActivateTrial([tenant]) : handleToggleActive(tenant) },
+                                                { section: 'Plan & billing', requires: 'edit tenants', label: 'Change Plan', icon: <ChangeCircleIcon fontSize="small" />, onClick: () => setPlanChangeTenant(tenant) },
                                                 { divider: true },
-                                                { label: 'View Details', icon: <VisibilityIcon fontSize="small" />, onClick: () => openModal('domain', tenant) },
-                                                { label: 'View Subscriptions', icon: <ReceiptIcon fontSize="small" />, onClick: () => handleViewSubscriptions(tenant) },
+                                                { section: 'Operations', requires: 'view tenants', label: 'View Details', icon: <VisibilityIcon fontSize="small" />, onClick: () => openModal('domain', tenant) },
+                                                { section: 'Plan & billing', requires: 'view subscriptions', label: 'View Subscriptions', icon: <ReceiptIcon fontSize="small" />, onClick: () => handleViewSubscriptions(tenant) },
                                                 { divider: true },
-                                                { label: 'DB Info', icon: <StorageIcon fontSize="small" />, onClick: () => openModal('database', tenant) },
-                                                { label: 'Run Migrations', icon: <SyncIcon fontSize="small" />, onClick: () => openModal('migration', tenant) },
+                                                { section: 'Operations', requires: 'view tenants', label: 'DB Info', icon: <StorageIcon fontSize="small" />, onClick: () => openModal('database', tenant) },
+                                                { section: 'Operations', requires: 'edit tenants', label: 'Run Migrations', icon: <SyncIcon fontSize="small" />, onClick: () => openModal('migration', tenant) },
                                             ];
                                         }}
                                         onBulkAction={handleBulkAction}

@@ -143,6 +143,40 @@ describe('TenantList', () => {
     });
   }, 20000);
 
+  test('manage action opens a detail drawer with fresh usage and grouped actions', async () => {
+    useAuthContextMock.mockReturnValue({ permissions: ['view tenants', 'edit tenants', 'impersonate tenants'] });
+    const onImpersonate = vi.fn();
+    const onChangePlan = vi.fn();
+    mockApi.get.mockImplementation((url) => {
+      if (url === '/admin/api/tenants/7') {
+        return Promise.resolve({ data: { tenant: { ...tenantRows[0], name: 'Acme Corp (fresh)' } } });
+      }
+      return Promise.resolve(listResponse);
+    });
+
+    renderWithProviders(
+      <TenantList
+        onImpersonate={onImpersonate}
+        rowMenuActions={[
+          { section: 'Plan & billing', label: 'Change Plan', icon: null, onClick: onChangePlan },
+        ]}
+      />,
+    );
+
+    const row = (await screen.findByText('Acme Corp')).closest('tr');
+    fireEvent.click(within(row).getByRole('button', { name: 'More actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /manage tenant/i }));
+
+    expect(await screen.findByTestId('tenant-detail-drawer')).toBeInTheDocument();
+    expect(await screen.findByText('Acme Corp (fresh)')).toBeInTheDocument();
+    expect(within(screen.getByTestId('tenant-detail-usage-users')).getByText(/25 \/ 10/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /enter god mode/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /change plan/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /change plan/i }));
+    expect(onChangePlan).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }));
+  }, 20000);
+
   test('aborts the in-flight request when the list unmounts', async () => {
     let capturedConfig;
     mockApi.get.mockImplementation((url, config) => {
@@ -218,6 +252,8 @@ describe('TenantList', () => {
     renderWithProviders(<TenantList onRestore={applyRestore} initialShowDeleted />);
 
     const row = (await screen.findByText('Deleted 4')).closest('tr');
+    // Let the initial enter animation settle so the restore intent is not swallowed.
+    await waitFor(() => expect(row).not.toHaveAttribute('data-row-phase'));
     fireEvent.click(within(row).getByTestId('tenant-row-action-restore'));
 
     await waitFor(() => expect(row).toHaveAttribute('data-row-phase', 'restoring'));

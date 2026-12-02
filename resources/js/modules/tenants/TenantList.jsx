@@ -31,8 +31,10 @@ import ScienceIcon from '@mui/icons-material/Science';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import CreditCardIcon from '@mui/icons-material/CreditCard';
 import SyncIcon from '@mui/icons-material/Sync';
+import TuneIcon from '@mui/icons-material/Tune';
 import { toast } from 'sonner';
 import ConfirmDialog from '@/Components/ConfirmDialog';
+import TenantDetailDrawer from './TenantDetailDrawer';
 
 const formatFilterDate = (value) => {
     if (!value) return '';
@@ -164,6 +166,7 @@ export default function TenantList({
     const [rowSelection, setRowSelection] = useState({});
     const [actionMenuAnchor, setActionMenuAnchor] = useState(null);
     const [actionMenuRow, setActionMenuRow] = useState(null);
+    const [manageTenant, setManageTenant] = useState(null);
     const [pendingBulkAction, setPendingBulkAction] = useState(null);
     const [motionIntents, setMotionIntents] = useState({});
     const abortRef = useRef(null);
@@ -619,6 +622,84 @@ export default function TenantList({
         onDelete(row.original, applyLocalDelete);
     }, [onDelete, applyLocalDelete]);
 
+    const isActionAllowed = useCallback((action) => {
+        if (!action.requires) return true;
+        const required = Array.isArray(action.requires) ? action.requires : [action.requires];
+        return required.some((permission) => permissions.includes(permission));
+    }, [permissions]);
+
+    const buildManageActions = useCallback((tenant) => {
+        const actions = [];
+        const add = (section, label, icon, onClick, options = {}) => {
+            actions.push({ section, label, icon, onClick, ...options });
+        };
+
+        if (canEdit) {
+            add('Overview', 'Edit tenant', <EditIcon fontSize="small" />, () => onEdit?.(tenant));
+        }
+
+        if (canEdit && tenant.status === 'Active') {
+            add('Plan & billing', 'Start trial', <ScienceIcon fontSize="small" />, () => onBulkAction?.('start_trial', [tenant.id]));
+        }
+
+        if (canEdit && tenant.status === 'Trial') {
+            add('Plan & billing', 'Activate trial', <WorkspacePremiumIcon fontSize="small" />, () => onActivateTrial?.([tenant]));
+        }
+
+        const extras = typeof rowMenuActions === 'function' ? rowMenuActions(tenant) : rowMenuActions;
+        // Status changes are added below with clearer labels; skip their row-menu twins.
+        const managedLabels = new Set(['Suspend', 'Activate', 'Restore']);
+        extras.filter((action) => !action.divider && action.label && !managedLabels.has(action.label) && isActionAllowed(action)).forEach((action) => {
+            add(action.section ?? 'Operations', action.label, action.icon, () => action.onClick?.(tenant));
+        });
+
+        if (canManagePaymentCard) {
+            const cardDisabled = !tenant.payment_card?.linked;
+            add('Plan & billing', 'Refresh payment card', <SyncIcon fontSize="small" />, () => onRefreshPaymentCard?.(tenant), { disabled: cardDisabled });
+            add('Plan & billing', 'Manage payment card', <CreditCardIcon fontSize="small" />, () => onManagePaymentCard?.(tenant), { disabled: cardDisabled });
+        }
+
+        if (canImpersonate) {
+            add('Access', 'Enter God Mode (read-only)', <LoginIcon fontSize="small" />, () => onImpersonate?.(tenant));
+        }
+
+        if (canEdit) {
+            const label = tenant.status === 'Active' ? 'Suspend tenant' : 'Activate tenant';
+            add('Danger zone', label, <BlockIcon fontSize="small" />, () => {
+                if (tenant.status === 'Trial' && onActivateTrial) onActivateTrial([tenant]);
+                else onToggleStatus?.(tenant);
+            });
+        }
+
+        if (canDelete) {
+            add('Danger zone', 'Delete tenant', <DeleteIcon fontSize="small" />, () => handleRowDelete({ original: tenant }));
+        }
+
+        if (canRestore && tenant.is_deleted) {
+            add('Danger zone', 'Restore tenant', <RestoreIcon fontSize="small" />, () => onRestore?.(tenant, applyLocalRestore));
+        }
+
+        return actions;
+    }, [
+        canEdit,
+        canDelete,
+        canRestore,
+        canImpersonate,
+        canManagePaymentCard,
+        onEdit,
+        onBulkAction,
+        onActivateTrial,
+        onRefreshPaymentCard,
+        onManagePaymentCard,
+        onImpersonate,
+        onToggleStatus,
+        onRestore,
+        rowMenuActions,
+        isActionAllowed,
+        handleRowDelete,
+        applyLocalRestore,
+    ]);
+
     if (error) {
         return (
             <Box sx={{ p: 2, textAlign: 'center' }}>
@@ -904,6 +985,13 @@ export default function TenantList({
                             ...(canDelete ? [{ icon: <DeleteIcon fontSize="small" />, label: 'Delete', onClick: () => handleRowDelete(row) }] : []),
                           ];
 
+                    const rowExtras = typeof rowMenuActions === 'function' ? rowMenuActions(tenant) : rowMenuActions;
+                    const hasMoreActions = !tenant.is_deleted && (
+                        canImpersonate
+                        || (canEdit && tenant.status === 'Active')
+                        || rowExtras.some((action) => !action.divider && action.label && isActionAllowed(action))
+                    );
+
                     return (
                         <Box sx={{ display: 'flex', gap: '0.25rem', alignItems: 'center' }}>
                             {primaryActions.map((action, i) => (
@@ -933,10 +1021,10 @@ export default function TenantList({
                                             onClick={(e) => { e.stopPropagation(); setActionMenuAnchor(e.currentTarget); setActionMenuRow(tenant); }}
                                             sx={{
                                                 ...iconButtonMotionSx,
-                                                color: canImpersonate ? 'text.secondary' : 'text.disabled',
-                                                ...(canImpersonate ? {} : { cursor: 'default', '&:hover': {} }),
+                                                color: hasMoreActions ? 'text.secondary' : 'text.disabled',
+                                                ...(hasMoreActions ? {} : { cursor: 'default', '&:hover': {} }),
                                             }}
-                                            disabled={!canImpersonate}
+                                            disabled={!hasMoreActions}
                                         >
                                             <MoreVertIcon fontSize="small" />
                                         </IconButton>
@@ -978,13 +1066,19 @@ export default function TenantList({
             >
                 {actionMenuRow && !actionMenuRow.is_deleted && (() => {
                     const extras = typeof rowMenuActions === 'function' ? rowMenuActions(actionMenuRow) : rowMenuActions;
-                    const items = extras.filter(a => !a.divider);
+                    const items = extras.filter(a => !a.divider && isActionAllowed(a));
                     const canStartTrial = canEdit && actionMenuRow.status === 'Active';
                     return [
-                        <MenuItem key="impersonate" onClick={() => { setActionMenuAnchor(null); onImpersonate(actionMenuRow); }}>
-                            <ListItemIcon><LoginIcon fontSize="small" /></ListItemIcon>
-                            <ListItemText>Impersonate</ListItemText>
+                        <MenuItem key="manage" onClick={() => { setActionMenuAnchor(null); setManageTenant(actionMenuRow); }}>
+                            <ListItemIcon><TuneIcon fontSize="small" /></ListItemIcon>
+                            <ListItemText>Manage tenant</ListItemText>
                         </MenuItem>,
+                        ...canImpersonate ? [
+                            <MenuItem key="impersonate" onClick={() => { setActionMenuAnchor(null); onImpersonate(actionMenuRow); }}>
+                                <ListItemIcon><LoginIcon fontSize="small" /></ListItemIcon>
+                                <ListItemText>Impersonate</ListItemText>
+                            </MenuItem>,
+                        ] : [],
                         ...canStartTrial ? [
                             <MenuItem key="start-trial" onClick={() => { setActionMenuAnchor(null); onBulkAction('start_trial', [actionMenuRow.id]); }}>
                                 <ListItemIcon><ScienceIcon fontSize="small" /></ListItemIcon>
@@ -1010,6 +1104,12 @@ export default function TenantList({
                 confirmLabel={pendingBulkAction === 'delete' ? 'Delete' : pendingBulkAction === 'start_trial' ? 'Start Trial' : 'Suspend'}
                 onConfirm={handleConfirmBulkAction}
                 onCancel={() => setPendingBulkAction(null)}
+            />
+
+            <TenantDetailDrawer
+                tenant={manageTenant}
+                actions={manageTenant ? buildManageActions(manageTenant) : []}
+                onClose={() => setManageTenant(null)}
             />
         </Box>
     );

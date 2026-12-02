@@ -132,10 +132,16 @@ class TenantController extends Controller
      * @urlParam id string required The tenant ID. Example: tenant-abc-123
      *
      * @responseField tenant object The tenant resource.
+     * @responseField tenant.usage object|null Latest resource snapshot with plan limits when available.
      */
     public function show(string $id)
     {
-        $tenant = Tenant::withTrashed()->with(['domains', 'plan.featureGates', 'activeSubscription.plan'])->findOrFail($id);
+        $tenant = Tenant::withTrashed()->with([
+            'domains',
+            'plan.featureGates',
+            'activeSubscription.plan',
+            'resourceUsage',
+        ])->findOrFail($id);
 
         return response()->json([
             'tenant' => new TenantResource($tenant),

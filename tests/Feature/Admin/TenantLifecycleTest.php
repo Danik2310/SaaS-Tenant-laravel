@@ -847,6 +847,41 @@ class TenantLifecycleTest extends TestCase
         );
     }
 
+    public function test_tenant_show_includes_usage_snapshot(): void
+    {
+        $this->setUpAdminAuth();
+
+        $plan = Plan::factory()->create([
+            'max_users' => 5,
+            'max_storage' => 1,
+        ]);
+
+        $tenant = Tenant::factory()->create([
+            'status' => 'Active',
+            'plan_id' => $plan->id,
+        ]);
+
+        TenantResourceUsage::create([
+            'tenant_id' => $tenant->id,
+            'users_count' => 4,
+            'products_count' => 1,
+            'orders_count' => 0,
+            'warehouses_count' => 1,
+            'categories_count' => 1,
+            'storage_kb' => 512,
+            'db_size_kb' => 0,
+            'collected_at' => now(),
+        ]);
+
+        $this->get("/admin/api/tenants/{$tenant->id}")
+            ->assertOk()
+            ->assertJsonPath('tenant.usage.users_count', 4)
+            ->assertJsonPath('tenant.usage.limits.users', 5)
+            ->assertJsonPath('tenant.usage.utilization.users', 80)
+            ->assertJsonPath('tenant.usage.storage_kb', 512)
+            ->assertJsonPath('tenant.usage.over_limit', false);
+    }
+
     public function test_tenant_list_includes_subscription_ends_at(): void
     {
         $this->setUpAdminAuth();
