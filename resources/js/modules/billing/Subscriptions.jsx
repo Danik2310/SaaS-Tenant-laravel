@@ -6,7 +6,6 @@ import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import Chip from '@mui/material/Chip';
 import Tooltip from '@mui/material/Tooltip';
-import LinearProgress from '@mui/material/LinearProgress';
 import InboxIcon from '@mui/icons-material/Inbox';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
@@ -14,7 +13,6 @@ import { toast } from 'sonner';
 import { useMoney } from '@/shared/money';
 import PaymentHistoryDialog from './components/PaymentHistoryDialog';
 import { tableMotionSx, tableHeadCellSx, tableRowSx, iconButtonMotionSx as iconButtonSx } from '@/Components/tableMotion';
-import RefreshStatus from '@/Components/RefreshStatus';
 
 const STATUS_OPTIONS = [
     { text: 'Active', value: 'active' },
@@ -277,11 +275,6 @@ export default function Subscriptions({ initialSearch = '', onViewTenant, refres
                 <Typography variant="subtitle1" sx={{ fontWeight: 600, color: 'text.primary' }}>
                     Subscriptions
                 </Typography>
-                <RefreshStatus refreshing={refreshing} label="Updating subscriptions" />
-            </Box>
-
-            <Box sx={{ height: 2, mb: 1 }}>
-                {refreshing && <LinearProgress aria-label="Refreshing subscriptions" sx={{ height: 2 }} />}
             </Box>
 
             {error ? (

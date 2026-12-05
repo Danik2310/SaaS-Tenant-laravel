@@ -8,7 +8,6 @@ import Typography from '@mui/material/Typography';
 import Grid from '@mui/material/Grid';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
-import LinearProgress from '@mui/material/LinearProgress';
 import Skeleton from '@mui/material/Skeleton';
 import Avatar from '@mui/material/Avatar';
 import Chip from '@mui/material/Chip';
@@ -49,7 +48,6 @@ import { Doughnut, Line } from 'react-chartjs-2';
 import usePrefersReducedMotion from '../../hooks/usePrefersReducedMotion';
 import { rowMotionTimings } from '@/Components/tableMotion';
 import AnimatedValue from '@/Components/AnimatedValue';
-import RefreshStatus from '@/Components/RefreshStatus';
 
 ChartJS.register(ArcElement, CategoryScale, Filler, LinearScale, LineElement, PointElement, ChartTooltip);
 
@@ -669,7 +667,6 @@ export default function DashboardOverview({ refreshToken = 0 }) {
                     </Typography>
                 </Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 1.5 }, flexWrap: 'wrap' }}>
-                    <RefreshStatus refreshing={refreshing} label="Updating dashboard" />
                     <Select
                         data-testid="growth-period-filter"
                         size="small"
@@ -690,10 +687,6 @@ export default function DashboardOverview({ refreshToken = 0 }) {
                         ))}
                     </Select>
                 </Box>
-            </Box>
-
-            <Box sx={{ height: 2, mb: 1 }}>
-                {refreshing && <LinearProgress aria-label="Refreshing dashboard" sx={{ height: 2 }} />}
             </Box>
 
             <SectionHeading

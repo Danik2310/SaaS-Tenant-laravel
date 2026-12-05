@@ -126,7 +126,7 @@ describe('DashboardOverview', () => {
     await waitFor(() => expect(mockApi.get).toHaveBeenCalledTimes(2));
   });
 
-  test('shows a live refresh indicator while stats refetch and updates the value', async () => {
+  test('silently refetches stats and updates values without a visible indicator', async () => {
     useAuthContextMock.mockReturnValue({ permissions: ['view tenants'] });
     mockApi.get.mockResolvedValue(statsResponse);
 
@@ -141,8 +141,10 @@ describe('DashboardOverview', () => {
 
     rerender(<DashboardOverview refreshToken={1} />);
 
-    expect(await screen.findByText('Updating dashboard')).toBeInTheDocument();
-    expect(screen.getByRole('progressbar', { name: /refreshing dashboard/i })).toBeInTheDocument();
+    await waitFor(() => expect(mockApi.get).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('12')).toBeInTheDocument();
+    expect(screen.queryByTestId('refresh-status')).not.toBeInTheDocument();
+    expect(screen.queryByRole('progressbar', { name: /refreshing dashboard/i })).not.toBeInTheDocument();
 
     resolveRefresh({
       data: {
@@ -154,10 +156,7 @@ describe('DashboardOverview', () => {
       },
     });
 
-    await waitFor(() => {
-      expect(screen.queryByRole('progressbar', { name: /refreshing dashboard/i })).not.toBeInTheDocument();
-    });
-    expect(screen.getByText('13')).toBeInTheDocument();
+    expect(await screen.findByText('13')).toBeInTheDocument();
   });
 
   test('shows fallback alert and skips stats fetch without view tenants permission', async () => {

@@ -280,12 +280,10 @@ describe('TenantList', () => {
     expect(screen.getByText('Acme Corp')).toBeInTheDocument();
     expect(screen.getByText('Beta Ltd')).toBeInTheDocument();
     expect(document.querySelectorAll('.MuiSkeleton-root')).toHaveLength(0);
-    expect(screen.getByRole('progressbar', { name: /refreshing tenants/i })).toBeInTheDocument();
-    expect(screen.getByText('Updating tenants')).toBeInTheDocument();
+    expect(screen.queryByTestId('refresh-status')).not.toBeInTheDocument();
+    expect(screen.queryByRole('progressbar', { name: /refreshing tenants/i })).not.toBeInTheDocument();
 
     resolveRefresh(listResponse);
-    await waitFor(() => {
-      expect(screen.queryByRole('progressbar', { name: /refreshing tenants/i })).not.toBeInTheDocument();
-    });
+    await waitFor(() => expect(screen.getByText('Acme Corp')).toBeInTheDocument());
   });
 });

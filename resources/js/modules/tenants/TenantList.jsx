@@ -5,7 +5,6 @@ import api from '@/services/api';
 import { useAuthContext } from '@/context/AuthContext';
 import { tableMotionSx, rowMotionKeyframes, animatedRowSx, tableHeadCellSx, iconButtonMotionSx } from '@/Components/tableMotion';
 import useAnimatedTableRows from '@/hooks/useAnimatedTableRows';
-import RefreshStatus from '@/Components/RefreshStatus';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import ButtonBase from '@mui/material/ButtonBase';
@@ -19,7 +18,6 @@ import MenuItem from '@mui/material/MenuItem';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import IconButton from '@mui/material/IconButton';
-import LinearProgress from '@mui/material/LinearProgress';
 import WorkspacePremiumIcon from '@mui/icons-material/WorkspacePremium';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -776,7 +774,6 @@ export default function TenantList({
                     <Typography variant="subtitle1" sx={{ fontWeight: 600, color: 'text.primary' }}>
                         Tenant Management
                     </Typography>
-                    <RefreshStatus refreshing={refreshing} label="Updating tenants" />
                     {attentionFilter && (
                         <Chip
                             size="small"
@@ -874,10 +871,6 @@ export default function TenantList({
                     ))}
                 </Box>
             )}
-
-            <Box sx={{ height: 2, mb: 1 }}>
-                {refreshing && <LinearProgress aria-label="Refreshing tenants" sx={{ height: 2 }} />}
-            </Box>
 
             <MaterialReactTable
                 columns={columns}

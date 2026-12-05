@@ -38,13 +38,12 @@ describe('useDashboardLiveRefresh', () => {
     };
   }
 
-  test('subscribes to the admin channel and coalesces a burst into one refresh', async () => {
+  test('subscribes to the admin channel and refreshes immediately on the first event', () => {
     installEcho();
     const refresh = vi.fn();
 
     rendered = renderHookWithProviders(() => useDashboardLiveRefresh(refresh, {
-      debounceMs: 2000,
-      maxWaitMs: 5000,
+      throttleMs: 2000,
       fallbackMs: 30000,
     }));
 
@@ -54,21 +53,50 @@ describe('useDashboardLiveRefresh', () => {
 
     act(() => {
       listeners[0].callback();
+    });
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  test('throttles a burst into one trailing refresh per window', async () => {
+    installEcho();
+    const refresh = vi.fn();
+
+    rendered = renderHookWithProviders(() => useDashboardLiveRefresh(refresh, {
+      throttleMs: 2000,
+      fallbackMs: 30000,
+    }));
+
+    act(() => {
+      listeners[0].callback();
+    });
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    act(() => {
       listeners[0].callback();
       listeners[0].callback();
     });
 
-    act(() => {
+    await act(async () => {
       vi.advanceTimersByTime(1999);
+      await Promise.resolve();
     });
-    expect(refresh).not.toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       vi.advanceTimersByTime(1);
       await Promise.resolve();
     });
+    expect(refresh).toHaveBeenCalledTimes(2);
 
-    expect(refresh).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      vi.advanceTimersByTime(2000);
+      await Promise.resolve();
+    });
+    act(() => {
+      listeners[0].callback();
+    });
+    expect(refresh).toHaveBeenCalledTimes(3);
   });
 
   test('polls every fallback interval even without a Reverb connection', async () => {
@@ -91,7 +119,7 @@ describe('useDashboardLiveRefresh', () => {
     const refresh = vi.fn();
 
     rendered = renderHookWithProviders(() => useDashboardLiveRefresh(refresh, {
-      debounceMs: 2000,
+      throttleMs: 2000,
       fallbackMs: 30000,
     }));
 
@@ -132,8 +160,7 @@ describe('useDashboardLiveRefresh', () => {
       .mockResolvedValue(undefined);
 
     rendered = renderHookWithProviders(() => useDashboardLiveRefresh(refresh, {
-      debounceMs: 2000,
-      maxWaitMs: 5000,
+      throttleMs: 2000,
       fallbackMs: 30000,
     }));
 
@@ -142,7 +169,6 @@ describe('useDashboardLiveRefresh', () => {
     });
 
     await act(async () => {
-      vi.advanceTimersByTime(2000);
       await Promise.resolve();
     });
     expect(refresh).toHaveBeenCalledTimes(1);
@@ -151,6 +177,7 @@ describe('useDashboardLiveRefresh', () => {
       listeners[0].callback();
       listeners[0].callback();
     });
+    expect(refresh).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       resolveFirst();
