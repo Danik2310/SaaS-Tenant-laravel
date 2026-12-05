@@ -10,8 +10,6 @@ import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Skeleton from '@mui/material/Skeleton';
 import Avatar from '@mui/material/Avatar';
-import Chip from '@mui/material/Chip';
-import MuiTooltip from '@mui/material/Tooltip';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
@@ -48,6 +46,7 @@ import { Doughnut, Line } from 'react-chartjs-2';
 import usePrefersReducedMotion from '../../hooks/usePrefersReducedMotion';
 import { rowMotionTimings } from '@/Components/tableMotion';
 import AnimatedValue from '@/Components/AnimatedValue';
+import AnimatedStatusChip from '@/Components/AnimatedStatusChip';
 
 ChartJS.register(ArcElement, CategoryScale, Filler, LinearScale, LineElement, PointElement, ChartTooltip);
 
@@ -1055,6 +1054,7 @@ export default function DashboardOverview({ refreshToken = 0 }) {
                                                         borderRadius: '50%',
                                                         bgcolor: statusDotColor[tenant.status] ?? theme.palette.text.disabled,
                                                         flexShrink: 0,
+                                                        transition: 'background-color 180ms ease-out',
                                                     }}
                                                 />
                                                 <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>
@@ -1068,21 +1068,15 @@ export default function DashboardOverview({ refreshToken = 0 }) {
                                             </Typography>
                                         </TableCell>
                                         <TableCell>
-                                            {tenant.status === 'Trial' ? (
-                                                <MuiTooltip
-                                                    title={tenant.trial_ends_at
+                                            <AnimatedStatusChip
+                                                value={tenant.status}
+                                                tooltip={tenant.status === 'Trial'
+                                                    ? (tenant.trial_ends_at
                                                         ? `Trial - temporary full access until ${new Date(tenant.trial_ends_at).toLocaleDateString()}`
-                                                        : 'Trial - temporary full access'}
-                                                >
-                                                    <Chip label={tenant.status} size="small" sx={statusChipSx.Trial} />
-                                                </MuiTooltip>
-                                            ) : (
-                                                <Chip
-                                                    label={tenant.status}
-                                                    size="small"
-                                                    sx={statusChipSx[tenant.status] ?? statusChipSx.Deleted}
-                                                />
-                                            )}
+                                                        : 'Trial - temporary full access')
+                                                    : undefined}
+                                                sx={statusChipSx[tenant.status] ?? statusChipSx.Deleted}
+                                            />
                                         </TableCell>
                                         <TableCell sx={{ color: 'text.secondary', fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>
                                             {tenant.created_at}

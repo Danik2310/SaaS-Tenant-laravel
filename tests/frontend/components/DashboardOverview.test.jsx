@@ -201,6 +201,43 @@ describe('DashboardOverview', () => {
     expect(screen.getByText('Trial')).toBeInTheDocument();
   });
 
+  test('animates recent tenant status only when the status actually changes', async () => {
+    useAuthContextMock.mockReturnValue({ permissions: ['view tenants'] });
+    const responseFor = (status, totalTenants) => ({
+      data: {
+        ...statsResponse.data,
+        stats: { ...statsResponse.data.stats, total_tenants: totalTenants },
+        recent_tenants: [
+          {
+            name: 'Acme Corp',
+            domain: 'acme.test',
+            status,
+            trial_ends_at: status === 'Trial' ? '2026-09-01T00:00:00Z' : null,
+            created_at: '2026-08-01',
+          },
+        ],
+      },
+    });
+
+    mockApi.get
+      .mockResolvedValueOnce(responseFor('Trial', 12))
+      .mockResolvedValueOnce(responseFor('Trial', 13))
+      .mockResolvedValueOnce(responseFor('Active', 14));
+
+    const { rerender } = renderWithProviders(<DashboardOverview refreshToken={0} />);
+
+    const initialLabel = await screen.findByText('Trial');
+
+    rerender(<DashboardOverview refreshToken={1} />);
+    expect(await screen.findByText('13')).toBeInTheDocument();
+    expect(screen.getByText('Trial')).toBe(initialLabel);
+
+    rerender(<DashboardOverview refreshToken={2} />);
+    const changedLabel = await screen.findByText('Active');
+    expect(changedLabel).not.toBe(initialLabel);
+    expect(screen.getByText('Acme Corp')).toBeInTheDocument();
+  });
+
   test('filters tenant growth by time range without refetching stats', async () => {
     useAuthContextMock.mockReturnValue({ permissions: ['view tenants'] });
     mockApi.get.mockResolvedValue(monthlyStatsResponse);
