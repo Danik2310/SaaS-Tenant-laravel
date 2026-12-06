@@ -12,16 +12,16 @@ const statusLabelMotion = {
         from: { opacity: 0.45 },
         to: { opacity: 1 },
     },
-    animation: 'statusLabelIn 160ms cubic-bezier(0.23, 1, 0.32, 1) both',
+    animation: 'statusLabelIn 220ms cubic-bezier(0.23, 1, 0.32, 1) both',
     '@media (prefers-reduced-motion: reduce)': {
-        animation: 'statusLabelFade 140ms linear both',
+        animation: 'statusLabelFade 180ms linear both',
     },
 };
 
 const statusChipBaseSx = {
     justifyContent: 'center',
     minWidth: 84,
-    transition: 'background-color 180ms ease-out, color 180ms ease-out',
+    transition: 'background-color 280ms ease-out, color 280ms ease-out',
 };
 
 export default function AnimatedStatusChip({ value, sx, tooltip, ...props }) {

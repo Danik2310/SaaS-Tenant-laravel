@@ -1054,7 +1054,7 @@ export default function DashboardOverview({ refreshToken = 0 }) {
                                                         borderRadius: '50%',
                                                         bgcolor: statusDotColor[tenant.status] ?? theme.palette.text.disabled,
                                                         flexShrink: 0,
-                                                        transition: 'background-color 180ms ease-out',
+                                                        transition: 'background-color 280ms ease-out',
                                                     }}
                                                 />
                                                 <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>
