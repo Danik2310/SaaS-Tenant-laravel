@@ -27,13 +27,16 @@ describe('useDashboardLiveRefresh', () => {
   });
 
   function installEcho() {
+    const subscribe = () => ({
+      listen: (event, callback) => {
+        listeners.push({ event, callback });
+        return { stop: vi.fn() };
+      },
+    });
+
     window.Echo = {
-      channel: vi.fn(() => ({
-        listen: (event, callback) => {
-          listeners.push({ event, callback });
-          return { stop: vi.fn() };
-        },
-      })),
+      channel: vi.fn(subscribe),
+      private: vi.fn(subscribe),
       leave,
     };
   }
@@ -56,6 +59,36 @@ describe('useDashboardLiveRefresh', () => {
     });
 
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  test('subscribes to a private tenant channel when requested', () => {
+    installEcho();
+    const refresh = vi.fn();
+
+    rendered = renderHookWithProviders(() => useDashboardLiveRefresh(refresh, {
+      channel: 'tenant-dashboard.acme',
+      privateChannel: true,
+      fallbackMs: null,
+    }));
+
+    expect(window.Echo.private).toHaveBeenCalledWith('tenant-dashboard.acme');
+    expect(window.Echo.channel).not.toHaveBeenCalled();
+    expect(listeners).toHaveLength(1);
+  });
+
+  test('does not poll when fallbackMs is null', async () => {
+    const refresh = vi.fn();
+
+    rendered = renderHookWithProviders(() => useDashboardLiveRefresh(refresh, {
+      fallbackMs: null,
+    }));
+
+    await act(async () => {
+      vi.advanceTimersByTime(120000);
+      await Promise.resolve();
+    });
+
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   test('throttles a burst into one trailing refresh per window', async () => {

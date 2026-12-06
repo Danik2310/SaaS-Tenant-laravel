@@ -12,12 +12,16 @@ const isHidden = () => typeof document !== 'undefined' && document.visibilitySta
  * Reverb events are treated as invalidation hints, not as data. The first event
  * in a window refreshes immediately; further events inside the window coalesce
  * into one trailing refresh. The fallback interval keeps the dashboard current
- * when Echo is unavailable, and visibility changes pause work while the tab is
- * in the background.
+ * when Echo is unavailable (set `fallbackMs` to `null` to disable polling), and
+ * visibility changes pause work while the tab is in the background.
+ *
+ * `privateChannel` subscribes through `Echo.private()` for tenant-scoped
+ * channels; the default public channel keeps the admin dashboard unchanged.
  */
 export default function useDashboardLiveRefresh(onRefresh, {
     enabled = true,
     channel = 'admin-dashboard',
+    privateChannel = false,
     throttleMs = DEFAULT_THROTTLE_MS,
     fallbackMs = DEFAULT_FALLBACK_MS,
 } = {}) {
@@ -112,17 +116,22 @@ export default function useDashboardLiveRefresh(onRefresh, {
     scheduleRef.current = scheduleRefresh;
 
     useEffect(() => {
-        if (!enabled || !window.Echo?.channel) return undefined;
+        if (!enabled) return undefined;
 
-        const subscription = window.Echo
-            .channel(channel)
+        const echo = window.Echo;
+        const subscribe = privateChannel ? echo?.private : echo?.channel;
+
+        if (typeof subscribe !== 'function') return undefined;
+
+        const subscription = subscribe
+            .call(echo, channel)
             .listen('.dashboard.updated', () => scheduleRef.current?.());
 
         return () => {
             subscription?.stop?.();
             window.Echo?.leave?.(channel);
         };
-    }, [channel, enabled]);
+    }, [channel, enabled, privateChannel]);
 
     useEffect(() => {
         if (!enabled) return undefined;
@@ -141,23 +150,31 @@ export default function useDashboardLiveRefresh(onRefresh, {
 
         document.addEventListener('visibilitychange', handleVisibility);
 
-        const interval = window.setInterval(() => {
-            if (!isHidden()) {
-                void runRef.current?.();
-            }
-        }, fallbackMs);
+        const interval = fallbackMs === null
+            ? null
+            : window.setInterval(() => {
+                if (!isHidden()) {
+                    void runRef.current?.();
+                }
+            }, fallbackMs);
 
         return () => {
             document.removeEventListener('visibilitychange', handleVisibility);
-            window.clearInterval(interval);
+            if (interval !== null) {
+                window.clearInterval(interval);
+            }
             clearTimer();
             pendingRef.current = false;
             hiddenPendingRef.current = false;
         };
     }, [clearTimer, enabled, fallbackMs]);
 
-    useEffect(() => () => {
-        mountedRef.current = false;
-        clearTimer();
+    useEffect(() => {
+        mountedRef.current = true;
+
+        return () => {
+            mountedRef.current = false;
+            clearTimer();
+        };
     }, [clearTimer]);
 }

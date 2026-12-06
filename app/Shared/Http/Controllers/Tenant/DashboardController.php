@@ -14,8 +14,8 @@ use Inertia\Inertia;
  * Tenant dashboard.
  *
  * Flow: `index()` computes KPI counts (cached 5m; month-over-month trends) and
- * lazily streams recent orders/movements. `recentMovements` is gated behind the
- * `advanced` feature.
+ * returns the five most recent orders/movements with the first response.
+ * `recentMovements` is gated behind the `advanced` feature.
  *
  * @see docs/architecture/05-permissions-and-plan-gating.md
  */
@@ -28,6 +28,43 @@ class DashboardController extends Controller
         } catch (\BadMethodCallException $e) {
             return $callback();
         }
+    }
+
+    private function recentOrders(): array
+    {
+        return Order::with('customer')
+            ->latest()
+            ->take(5)
+            ->get()
+            ->map(fn ($o) => [
+                'id' => $o->id,
+                'customer_name' => $o->customer?->name,
+                'total' => $o->total,
+                'status' => $o->status,
+                'created_at' => $o->created_at->toDateString(),
+            ])
+            ->all();
+    }
+
+    private function recentMovements(): array
+    {
+        if (! tenant()->hasFeature('advanced')) {
+            return [];
+        }
+
+        return InventoryMovement::with('product', 'warehouse')
+            ->latest()
+            ->take(5)
+            ->get()
+            ->map(fn ($m) => [
+                'id' => $m->id,
+                'product_name' => $m->product?->name,
+                'warehouse_name' => $m->warehouse?->name,
+                'type' => $m->type,
+                'quantity' => $m->quantity,
+                'created_at' => $m->created_at->toDateString(),
+            ])
+            ->all();
     }
 
     public function index()
@@ -88,35 +125,8 @@ class DashboardController extends Controller
                     ? round((($totalCustomers - $previousCustomers) / $previousCustomers) * 100, 1)
                     : 0,
             ],
-            'recentOrders' => Inertia::lazy(fn () => Order::with('customer')
-                ->latest()
-                ->take(5)
-                ->get()
-                ->map(fn ($o) => [
-                    'id' => $o->id,
-                    'customer_name' => $o->customer?->name,
-                    'total' => $o->total,
-                    'status' => $o->status,
-                    'created_at' => $o->created_at->toDateString(),
-                ])),
-            'recentMovements' => Inertia::lazy(function () {
-                if (! tenant()->hasFeature('advanced')) {
-                    return [];
-                }
-
-                return InventoryMovement::with('product', 'warehouse')
-                    ->latest()
-                    ->take(5)
-                    ->get()
-                    ->map(fn ($m) => [
-                        'id' => $m->id,
-                        'product_name' => $m->product?->name,
-                        'warehouse_name' => $m->warehouse?->name,
-                        'type' => $m->type,
-                        'quantity' => $m->quantity,
-                        'created_at' => $m->created_at->toDateString(),
-                    ]);
-            }),
+            'recentOrders' => $this->recentOrders(),
+            'recentMovements' => $this->recentMovements(),
         ]);
     }
 }

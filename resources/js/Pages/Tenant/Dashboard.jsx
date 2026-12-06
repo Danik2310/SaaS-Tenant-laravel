@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { useCallback } from 'react';
 import TenantLayout from '@/Layouts/TenantLayout';
 import { Head, router, usePage } from '@inertiajs/react';
+import useDashboardLiveRefresh from '@/hooks/useDashboardLiveRefresh';
 import { useMoney } from '@/shared/money';
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
@@ -17,7 +18,6 @@ import TableContainer from '@mui/material/TableContainer';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Chip from '@mui/material/Chip';
-import Skeleton from '@mui/material/Skeleton';
 import { alpha, useTheme } from '@mui/material/styles';
 import InventoryIcon from '@mui/icons-material/Inventory';
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
@@ -76,53 +76,26 @@ function StatCard({ title, value, icon, color, trend }) {
     );
 }
 
-function LazyTable({ data, loading, emptyMessage, columns, renderRow }) {
-    if (loading) {
-        return (
-            <Box sx={{ p: 3 }}>
-                {[1, 2, 3].map((i) => (
-                    <Skeleton key={i} variant="text" sx={{ mb: 1, height: 32 }} />
-                ))}
-            </Box>
-        );
-    }
-
-    if (!data || data.length === 0) {
-        return (
-            <TableRow>
-                <TableCell colSpan={columns.length} sx={{ textAlign: 'center', py: 4, color: 'text.secondary' }}>
-                    {emptyMessage}
-                </TableCell>
-            </TableRow>
-        );
-    }
-
-    return data.map((row) => renderRow(row));
-}
-
-export default function Dashboard({ stats, trends, recentOrders, recentMovements }) {
+export default function Dashboard({ stats, trends, recentOrders = [], recentMovements = [] }) {
     const page = usePage();
-    useEffect(() => {
-        const channelName = page.props.dashboard_channel;
-        if (!channelName || !window.Echo) return undefined;
 
-        const subscription = window.Echo
-            .private(channelName)
-            .listen('.dashboard.updated', () => {
-                router.reload({
-                    only: ['stats', 'trends', 'recentOrders', 'recentMovements'],
-                });
-            });
+    const refreshDashboard = useCallback(() => new Promise((resolve) => {
+        router.reload({
+            only: ['stats', 'trends', 'recentOrders', 'recentMovements'],
+            onFinish: () => resolve(),
+        });
+    }), []);
 
-        return () => {
-            subscription?.stop?.();
-            window.Echo.leave(channelName);
-        };
-    }, [page.props.dashboard_channel]);
+    useDashboardLiveRefresh(refreshDashboard, {
+        enabled: Boolean(page.props.dashboard_channel),
+        channel: page.props.dashboard_channel,
+        privateChannel: true,
+        throttleMs: 2000,
+        fallbackMs: null,
+    });
+
     const { formatMoney } = useMoney('tenant');
     const { palette } = useTheme();
-    const ordersLoading = page.props.recentOrders === undefined || typeof page.props.recentOrders === 'function';
-    const movementsLoading = page.props.recentMovements === undefined || typeof page.props.recentMovements === 'function';
     const textPrimary = palette.mode === 'dark' ? '#e2e8f0' : '#0f172a';
     const inkWhite = palette.common.white;
     const inkMuted = alpha(inkWhite, 0.5);
@@ -226,17 +199,7 @@ export default function Dashboard({ stats, trends, recentOrders, recentMovements
                                     </TableRow>
                                 </TableHead>
                                 <TableBody>
-                                    {ordersLoading ? (
-                                        <TableRow>
-                                            <TableCell colSpan={4} sx={{ p: 0, border: 'none' }}>
-                                                <Box sx={{ p: 2.5 }}>
-                                                    {[1, 2, 3].map((i) => (
-                                                        <Skeleton key={i} variant="text" sx={{ bgcolor: alpha(inkWhite, 0.08), height: 28, mb: 1 }} />
-                                                    ))}
-                                                </Box>
-                                            </TableCell>
-                                        </TableRow>
-                                    ) : recentOrders.length === 0 ? (
+                                    {recentOrders.length === 0 ? (
                                         <TableRow>
                                             <TableCell colSpan={4} sx={{ ...cellSx, color: inkMuted, py: 6, textAlign: 'center' }}>
                                                 No orders yet
@@ -305,17 +268,7 @@ export default function Dashboard({ stats, trends, recentOrders, recentMovements
                                     </TableRow>
                                 </TableHead>
                                 <TableBody>
-                                    {movementsLoading ? (
-                                        <TableRow>
-                                            <TableCell colSpan={4} sx={{ p: 0, border: 'none' }}>
-                                                <Box sx={{ p: 2.5 }}>
-                                                    {[1, 2, 3].map((i) => (
-                                                        <Skeleton key={i} variant="text" sx={{ bgcolor: alpha(inkWhite, 0.08), height: 28, mb: 1 }} />
-                                                    ))}
-                                                </Box>
-                                            </TableCell>
-                                        </TableRow>
-                                    ) : recentMovements.length === 0 ? (
+                                    {recentMovements.length === 0 ? (
                                         <TableRow>
                                             <TableCell colSpan={4} sx={{ ...cellSx, color: inkMuted, py: 6, textAlign: 'center' }}>
                                                 No movements yet
