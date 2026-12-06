@@ -112,7 +112,7 @@ class SecurityHeadersTest extends TestCase
         $this->assertStringContainsString("default-src 'self'", $csp);
         $this->assertStringContainsString("script-src 'self' 'unsafe-inline' 'unsafe-eval'", $csp);
         $this->assertStringContainsString("style-src 'self' 'unsafe-inline' https://fonts.bunny.net", $csp);
-        $this->assertStringContainsString("font-src 'self' data: https://fonts.bunny.net", $csp);
+        $this->assertStringContainsString("font-src 'self' data: https://fonts.bunny.net http://127.0.0.1:5174", $csp);
         $this->assertStringContainsString("img-src 'self' data:", $csp);
         $this->assertStringContainsString("frame-ancestors 'none'", $csp);
         $this->assertStringContainsString("form-action 'self'", $csp);

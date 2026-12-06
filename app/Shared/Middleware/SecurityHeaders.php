@@ -46,7 +46,9 @@ class SecurityHeaders
 
     private function devCsp(): string
     {
-        $connectSources = ["'self'", 'ws://127.0.0.1:5174', 'http://127.0.0.1:5174'];
+        $viteHttp = 'http://127.0.0.1:5174';
+        $viteWs = 'ws://127.0.0.1:5174';
+        $connectSources = ["'self'", $viteWs, $viteHttp];
         $reverb = $this->reverbConnectSource();
 
         if ($reverb !== null) {
@@ -63,10 +65,11 @@ class SecurityHeaders
 
         return implode('; ', [
             "default-src 'self'",
-            "script-src 'self' 'unsafe-inline' 'unsafe-eval' http://127.0.0.1:5174",
+            "script-src 'self' 'unsafe-inline' 'unsafe-eval' {$viteHttp}",
             'connect-src '.implode(' ', $connectSources),
             "style-src 'self' 'unsafe-inline' https://fonts.bunny.net",
-            "font-src 'self' data: https://fonts.bunny.net",
+            // @fontsource files are served by Vite in development.
+            "font-src 'self' data: https://fonts.bunny.net {$viteHttp}",
             "img-src 'self' data:",
             "frame-ancestors 'none'",
             "form-action 'self'",
