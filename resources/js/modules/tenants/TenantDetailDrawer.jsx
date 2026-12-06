@@ -103,6 +103,12 @@ export default function TenantDetailDrawer({ tenant, actions = [], onClose }) {
         };
     }, [tenant?.id]);
 
+    // Keep the drawer in sync when the parent replaces the row snapshot
+    // (for example after an optimistic restore) without refetching.
+    useEffect(() => {
+        if (tenant) setDetail(tenant);
+    }, [tenant]);
+
     if (!tenant) return null;
 
     const current = detail ?? tenant;

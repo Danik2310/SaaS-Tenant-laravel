@@ -470,7 +470,7 @@ export default function DomainModal({ tenant, onClose, onImpersonate, onViewData
                                     <Grid item xs={12} sm={4} md={4} lg={4}>
                                         <Card
                                             sx={quickActionSx('success.main', softSuccess)}
-                                            onClick={() => onRestore && onRestore(tenant.id)}
+                                            onClick={() => onRestore && onRestore(tenant)}
                                         >
                                             <CardContent sx={{ textAlign: 'center', py: 2.5, '&:last-child': { pb: 2.5 } }}>
                                                 <Avatar sx={{ bgcolor: 'success.main', width: 40, height: 40, mx: 'auto', mb: 1 }}>

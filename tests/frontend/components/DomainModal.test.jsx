@@ -309,7 +309,7 @@ describe('DomainModal', () => {
     expect(screen.queryByText('Run Migrations')).not.toBeInTheDocument();
   });
 
-  test('clicking Restore fires onRestore with tenant id', () => {
+  test('clicking Restore fires onRestore with the tenant', () => {
     const onRestore = vi.fn();
 
     renderWithProviders(
@@ -317,7 +317,7 @@ describe('DomainModal', () => {
     );
 
     fireEvent.click(screen.getByText('Restore Tenant'));
-    expect(onRestore).toHaveBeenCalledWith(deletedTenant.id);
+    expect(onRestore).toHaveBeenCalledWith(deletedTenant);
   });
 
   test('adds a new domain on submit', async () => {

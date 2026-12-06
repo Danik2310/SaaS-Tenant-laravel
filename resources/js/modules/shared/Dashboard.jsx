@@ -260,10 +260,21 @@ export default function Dashboard() {
 
         try {
             markRowsPending([tenant.id]);
-            await api.patch(`/admin/api/tenants/${tenant.id}/restore`);
-            const restored = { ...tenant, is_deleted: false };
-            applyLocalRestore?.(tenant);
+            const { data } = await api.patch(`/admin/api/tenants/${tenant.id}/restore`);
+            const restored = {
+                ...tenant,
+                ...(data?.tenant ?? {}),
+                is_deleted: false,
+                status: 'Active',
+                deleted_at: null,
+            };
+            applyLocalRestore?.(restored);
             setTenants((current) => [...current.filter((item) => String(item.id) !== String(tenant.id)), restored]);
+            setActiveModal((prev) => (
+                prev && String(prev.tenant?.id) === String(tenant.id)
+                    ? { ...prev, tenant: restored }
+                    : prev
+            ));
             toast.success('Tenant restored successfully');
             scheduleBackgroundRefresh();
         } catch (err) {

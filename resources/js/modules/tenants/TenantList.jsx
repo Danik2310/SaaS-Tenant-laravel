@@ -288,14 +288,35 @@ export default function TenantList({
 
     const applyLocalRestore = useCallback((tenant) => {
         const id = String(tenant.id);
-        const restored = { ...tenant, is_deleted: false };
+        // A restore always moves the tenant back to Active and clears the
+        // soft-delete marker. Normalize here as well as in the mutation so
+        // every caller (row, drawer, modal) leaves the row fully restored.
+        const restored = {
+            ...tenant,
+            is_deleted: false,
+            status: 'Active',
+            deleted_at: null,
+        };
         setMotionIntents((current) => ({ ...current, [id]: 'restoring' }));
         setData((current) => {
+            // Do not inject a tenant that is not on the current page; the
+            // background refresh owns pagination.
+            if (!current.some((row) => String(row.id) === id)) return current;
             const atCapacity = current.length >= pagination.pageSize;
             const withoutRestored = current.filter((row) => String(row.id) !== id);
             const capped = atCapacity ? withoutRestored.slice(1) : withoutRestored;
             return [...capped, restored];
         });
+        // A restored row is no longer a deleted row; leaving it selected keeps
+        // the bulk toolbar in its deleted-only state.
+        setRowSelection((current) => {
+            if (!current[id]) return current;
+            const next = { ...current };
+            delete next[id];
+            return next;
+        });
+        setManageTenant((current) => (current && String(current.id) === id ? restored : current));
+        setActionMenuRow((current) => (current && String(current.id) === id ? restored : current));
     }, [pagination.pageSize]);
 
     const selectedIds = useMemo(() =>
@@ -306,6 +327,9 @@ export default function TenantList({
     const handleBulkActionWithRefresh = useCallback(async (action, payload) => {
         if (onBulkAction) {
             await onBulkAction(action, Array.from(selectedIds), payload);
+            if (action === 'restore' || action === 'delete') {
+                setRowSelection({});
+            }
         }
     }, [onBulkAction, selectedIds]);
 
@@ -905,32 +929,37 @@ export default function TenantList({
                     const selected = table.getSelectedRowModel().flatRows;
                     if (selected.length === 0) return null;
 
-                    const bulkButtons = showDeleted
+                    const selectedDeleted = selected.every((row) => row.original.is_deleted);
+                    const selectedActive = selected.every((row) => !row.original.is_deleted);
+
+                    const bulkButtons = selectedDeleted
                         ? (canRestore ? [
                             { label: 'Restore', color: 'success', icon: <CheckCircleIcon />, onClick: () => handleBulkActionWithRefresh('restore') },
                         ] : [])
-                        : [
-                            ...(canEdit ? [
-                                { label: 'Suspend', color: 'error', onClick: () => confirmBulkAction('suspend') },
-                                {
-                                    label: 'Activate', color: 'success', onClick: () => {
-                                        const selectedRows = table.getSelectedRowModel().flatRows;
-                                        const trialTenants = selectedRows.filter(r => r.original.status === 'Trial').map(r => r.original);
-                                        const nonTrialIds = selectedRows.filter(r => r.original.status !== 'Trial').map(r => r.original.id);
-                                        if (trialTenants.length > 0 && onActivateTrial) {
-                                            onActivateTrial(trialTenants);
-                                        }
-                                        if (nonTrialIds.length > 0) {
-                                            onBulkAction?.('activate', nonTrialIds);
-                                        }
+                        : selectedActive
+                            ? [
+                                ...(canEdit ? [
+                                    { label: 'Suspend', color: 'error', onClick: () => confirmBulkAction('suspend') },
+                                    {
+                                        label: 'Activate', color: 'success', onClick: () => {
+                                            const selectedRows = table.getSelectedRowModel().flatRows;
+                                            const trialTenants = selectedRows.filter(r => r.original.status === 'Trial').map(r => r.original);
+                                            const nonTrialIds = selectedRows.filter(r => r.original.status !== 'Trial').map(r => r.original.id);
+                                            if (trialTenants.length > 0 && onActivateTrial) {
+                                                onActivateTrial(trialTenants);
+                                            }
+                                            if (nonTrialIds.length > 0) {
+                                                onBulkAction?.('activate', nonTrialIds);
+                                            }
+                                        },
                                     },
-                                },
-                                { label: 'Start Trial', color: 'info', icon: <ScienceIcon sx={{ fontSize: 16 }} />, onClick: () => confirmBulkAction('start_trial') },
-                            ] : []),
-                            ...(canDelete ? [
-                                { label: 'Delete', color: 'error', onClick: () => confirmBulkAction('delete') },
-                            ] : []),
-                        ];
+                                    { label: 'Start Trial', color: 'info', icon: <ScienceIcon sx={{ fontSize: 16 }} />, onClick: () => confirmBulkAction('start_trial') },
+                                ] : []),
+                                ...(canDelete ? [
+                                    { label: 'Delete', color: 'error', onClick: () => confirmBulkAction('delete') },
+                                ] : []),
+                            ]
+                            : [];
 
                     if (bulkButtons.length === 0) return null;
 

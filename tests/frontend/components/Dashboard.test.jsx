@@ -140,6 +140,9 @@ describe('Dashboard tenant mutations', () => {
 
   test('restore applies locally and schedules one background refresh', async () => {
     const applyLocalRestore = vi.fn();
+    mockApi.patch.mockResolvedValue({
+      data: { tenant: { ...tenant, status: 'Active', is_deleted: false, deleted_at: null } },
+    });
 
     renderWithProviders(<Dashboard />);
     fireEvent.click(screen.getByRole('button', { name: 'Tenants' }));
@@ -151,7 +154,12 @@ describe('Dashboard tenant mutations', () => {
     await screen.findByText(/Restore Acme Corp/);
     fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
 
-    await waitFor(() => expect(applyLocalRestore).toHaveBeenCalledWith(tenant));
+    await waitFor(() => expect(applyLocalRestore).toHaveBeenCalledWith(expect.objectContaining({
+      id: tenant.id,
+      is_deleted: false,
+      status: 'Active',
+      deleted_at: null,
+    })));
     expect(mockApi.patch).toHaveBeenCalledWith(`/admin/api/tenants/${tenant.id}/restore`);
     expect(tenantGetCalls()).toHaveLength(1);
 

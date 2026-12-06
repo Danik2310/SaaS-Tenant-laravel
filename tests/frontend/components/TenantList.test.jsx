@@ -265,6 +265,55 @@ describe('TenantList', () => {
       .toContain('tableRowFadeIn');
   });
 
+  test('restore swaps the row quick actions to normal actions and clears selection', async () => {
+    useAuthContextMock.mockReturnValue({ permissions: ['view tenants', 'restore tenants', 'edit tenants'] });
+    const pageRows = Array.from({ length: 5 }, (_, index) => ({
+      ...deletedRow,
+      id: 90 + index,
+      name: `Deleted ${index}`,
+    }));
+    mockApi.get.mockResolvedValue({ data: { tenants: pageRows, total: pageRows.length } });
+    const onSelectionChange = vi.fn();
+    const applyRestore = (tenant, apply) => apply(tenant);
+
+    renderWithProviders(
+      <TenantList onRestore={applyRestore} onSelectionChange={onSelectionChange} initialShowDeleted />
+    );
+
+    const row = (await screen.findByText('Deleted 4')).closest('tr');
+    await waitFor(() => expect(row).not.toHaveAttribute('data-row-phase'));
+
+    fireEvent.click(within(row).getByRole('checkbox'));
+    await waitFor(() => expect(onSelectionChange).toHaveBeenLastCalledWith(new Set(['94'])));
+
+    fireEvent.click(within(row).getByTestId('tenant-row-action-restore'));
+
+    await waitFor(() => {
+      const restoredRow = screen.getByText('Deleted 4').closest('tr');
+      expect(within(restoredRow).queryByTestId('tenant-row-action-restore')).not.toBeInTheDocument();
+      expect(within(restoredRow).getByTestId('tenant-row-action-edit')).toBeInTheDocument();
+      expect(within(restoredRow).getByTestId('tenant-row-action-suspend')).toBeInTheDocument();
+      expect(within(restoredRow).getByText('Active')).toBeInTheDocument();
+    });
+
+    // Selection is cleared, so the bulk toolbar no longer offers Restore.
+    await waitFor(() => expect(onSelectionChange).toHaveBeenLastCalledWith(new Set()));
+    expect(screen.queryByText('1 selected')).not.toBeInTheDocument();
+  }, 20000);
+
+  test('bulk toolbar follows the selected rows instead of the show-deleted toggle', async () => {
+    useAuthContextMock.mockReturnValue({ permissions: ['view tenants', 'edit tenants', 'delete tenants'] });
+
+    renderWithProviders(<TenantList initialShowDeleted />);
+
+    const row = (await screen.findByText('Acme Corp')).closest('tr');
+    fireEvent.click(within(row).getByRole('checkbox'));
+
+    expect(await screen.findByText('Suspend')).toBeInTheDocument();
+    expect(screen.getByText('Activate')).toBeInTheDocument();
+    expect(screen.queryByText('Restore')).not.toBeInTheDocument();
+  }, 20000);
+
   test('keeps rows visible while a background refresh is in flight', async () => {
     const { rerender } = renderWithProviders(<TenantList refreshTrigger={0} />);
     expect(await screen.findByText('Acme Corp')).toBeInTheDocument();
