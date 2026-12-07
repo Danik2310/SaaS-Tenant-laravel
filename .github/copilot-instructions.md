@@ -50,12 +50,14 @@ pnpm run build
 php scripts/check-doc-anchors.php
 
 # php tests
-php artisan test
+composer test:fast         # everyday suite (skips the `slow` group)
+composer test:slow         # full-seed pipeline + DDL-heavy migration tests
+php artisan test           # everything
 php artisan test --filter=Name
 php artisan test tests/Feature/Admin/<TestName>.php
 
 # js tests
-pnpm exec vitest run
+pnpm run test:run
 pnpm run test:coverage
 ```
 

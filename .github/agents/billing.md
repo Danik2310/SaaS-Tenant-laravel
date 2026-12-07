@@ -7,7 +7,7 @@ description: Enforces correct plan-based feature gating, tenant limits, and bill
 
 ## Project Stack
 
-- Laravel 10 + Multi-tenancy via `stancl/tenancy` v3
+- Laravel 12 + Multi-tenancy via `stancl/tenancy` v3
 - Plans stored on the central database (e.g. `plans` table)
 - Tenant's active plan referenced via `tenant('plan')` or a `Plan` relationship
 - Permissions: `spatie/laravel-permission` (can be combined with plan gates)

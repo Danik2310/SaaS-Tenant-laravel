@@ -7,7 +7,7 @@ description: Audits and enforces security for the multi-tenant SaaS platform. Ac
 
 ## Project Stack
 
-- Laravel 10 + PHP 8.1+
+- Laravel 12 + PHP 8.3+
 - Multi-tenancy: `stancl/tenancy` v3 (domain-based, `InitializeTenancyByDomain`)
 - Auth: JWT guards via `php-open-source-saver/jwt-auth` — `web` (tenants), `admin` (central), both cookie-borne
 - Permissions: `spatie/laravel-permission`

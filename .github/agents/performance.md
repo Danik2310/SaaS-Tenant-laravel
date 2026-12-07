@@ -7,9 +7,9 @@ description: Detects and eliminates performance bottlenecks in the Laravel backe
 
 ## Project Stack
 
-- Laravel 10 + PHP 8.1+ with MySQL
+- Laravel 12 + PHP 8.3+ with MySQL
 - Multi-tenancy: `stancl/tenancy` v3 — every request initializes tenancy (per-request overhead)
-- Frontend: React 18 + Inertia.js + Vite 5
+- Frontend: React 18 + Inertia.js + Vite 6
 - Two bundles: `app.jsx` (tenant) and `landlord/app.jsx` (central admin)
 - Queue: configurable via `QUEUE_CONNECTION` in `.env`
 

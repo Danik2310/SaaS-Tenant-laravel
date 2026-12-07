@@ -7,7 +7,7 @@ description: Enforces safe and correct database migration practices for the mult
 
 ## Project Stack
 
-- Laravel 10 + MySQL
+- Laravel 12 + MySQL
 - Multi-tenancy: `stancl/tenancy` v3
 - Central migrations: `database/migrations/`
 - Tenant migrations: `database/migrations/tenant/`

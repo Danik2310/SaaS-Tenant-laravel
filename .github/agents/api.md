@@ -7,7 +7,7 @@ description: Enforces consistency, documentation, and reliability across all API
 
 ## Project Stack
 
-- Laravel 10 REST API
+- Laravel 12 REST API
 - API documentation: `knuckleswtf/scribe`
 - Auth: Sanctum token-based for tenant API consumers
 - Multi-tenancy: tenant API routes in `routes/tenant.php` under `api` middleware group

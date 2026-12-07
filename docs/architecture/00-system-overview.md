@@ -15,9 +15,9 @@ tenants plus one central administration panel.
 
 | Layer | Technology |
 |-------|-----------|
-| Backend | Laravel 12, PHP 8.2+ |
+| Backend | Laravel 12, PHP 8.3+ |
 | Frontend | React 18, Inertia.js v2, MUI v7, Material React Table v3, Tailwind CSS 3 |
-| Build | Vite 5 (port 5174, `strictPort`) |
+| Build | Vite 6 (port 5174, `strictPort`) |
 | Multi-tenancy | `stancl/tenancy` v3 — database-per-tenant, domain-based identification |
 | Admin auth | JWT (cookie-borne) via a custom `jwt` guard driver |
 | Tenant auth | JWT (cookie-borne) via the `web` guard |

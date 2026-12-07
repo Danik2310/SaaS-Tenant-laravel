@@ -226,25 +226,43 @@ pnpm audit --audit-level=high     # JS dependency audit
 The project uses MySQL for automated tests. PHPUnit reads `.env.testing` and expects a `saas_app_testing` database.
 
 ```bash
-# PHP tests
-php artisan test
-php artisan test --filter=SubscriptionPaymentTest
-php artisan test tests/Feature/Admin/TenantsControllerTest.php
+# Backend (PHPUnit)
+composer test:fast                  # Everyday suite; skips the slow integration group
+composer test:slow                  # Full-seed pipeline + DDL-heavy migration tests
+php artisan test                    # Entire PHP suite (fast + slow)
+composer test:unit                  # tests/Unit only
+composer test:feature               # tests/Feature only
+php artisan test --filter=SubscriptionPaymentTest              # One class
+php artisan test tests/Feature/Admin/TenantLifecycleTest.php   # One file
 
-# Frontend unit/component tests
-pnpm run test:run
+# Frontend (Vitest)
+pnpm run test:run                   # All component, hook, layout, and page tests
+pnpm run test:components            # tests/frontend/components
+pnpm run test:hooks                 # tests/frontend/hooks
+pnpm run test:pages                 # tests/frontend/Pages
 pnpm exec vitest run tests/frontend/Pages/Tenant/Dashboard.test.jsx
 
-# End-to-end tests (local)
-pnpm run test:e2e
+# End-to-end (local Playwright)
+pnpm run test:e2e:smoke             # Critical login, admin, and tenant flows
+pnpm run test:e2e                   # Full local E2E suite
 pnpm run test:e2e -- --project=public
 pnpm run test:e2e -- --project=admin
 pnpm run test:e2e -- --project=tenant
 ```
 
+| Layer | Location | Covers |
+|---|---|---|
+| PHP unit | `tests/Unit` | Billing adapters and factories, model helpers, shared utilities |
+| PHP feature | `tests/Feature` | Tenancy isolation, auth/JWT, permissions, billing, plans, seeders, admin and tenant endpoints, Inertia rendering |
+| Slow integration | `tests/Feature/Seeding`, `TenantMigrationTest`, `MigrationUpDownTest` | Full `db:seed` pipeline, tenant provisioning/migrations/rollback, schema parity |
+| React | `tests/frontend` | Shared components, hooks, layouts, and Inertia pages |
+| E2E | `tests/e2e` | Login, tenant management, tenant dashboard, and payment-card flow |
+
+Tests marked `#[Group('slow')]` run in CI and with `composer test:slow`, but are skipped by `composer test:fast` so day-to-day feedback stays quick.
+
 **Testing notes:**
 
-- Vitest excludes `tests/e2e/**`; Playwright runs those specs.
+- Vitest excludes `tests/e2e/**`; Playwright runs those specs. `pnpm run test` is watch mode — use `pnpm run test:run` for one-shot runs.
 - Full-page Inertia PHPUnit tests need built assets (`pnpm run build`) and no stale `public/hot`.
 - Playwright is configured for local runs (not CI). It defaults to Laragon on port 80 and can be pointed elsewhere with `E2E_BASE_URL` / `E2E_TENANT_URL`.
 - Tenant E2E runs use a tenant subdomain; the checked-in default is `empresaabc`, but you can target another active tenant with `E2E_TENANT_SUBDOMAIN` and `E2E_TENANT_EMAIL`.
@@ -318,7 +336,7 @@ php artisan optimize
 - [`docs/architecture/05-permissions-and-plan-gating.md`](docs/architecture/05-permissions-and-plan-gating.md) — permissions and plan limits
 - [`docs/security/known-advisories.md`](docs/security/known-advisories.md) — reviewed dependency advisories
 
-Project-specific working rules are documented in [`AGENTS.md`](AGENTS.md). The repository currently has no `LICENSE` file; add one before treating the code as open-source licensed.
+Project-specific working rules live in [`.github/copilot-instructions.md`](.github/copilot-instructions.md) and the scoped files in [`.github/instructions/`](.github/instructions/). The repository currently has no `LICENSE` file; add one before treating the code as open-source licensed.
 
 ---
 

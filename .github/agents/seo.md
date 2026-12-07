@@ -7,7 +7,7 @@ description: Implements and audits technical SEO for the multi-tenant SaaS platf
 
 ## Project Stack
 
-- Laravel 10 + Inertia.js (SPA by default — direct impact on indexation)
+- Laravel 12 + Inertia.js (SPA by default — direct impact on indexation)
 - React 18 with `<Head>` from `@inertiajs/react` for dynamic meta tags
 - Multi-tenancy: each tenant operates under its own domain
 - Tenant public routes in `routes/tenant.php`

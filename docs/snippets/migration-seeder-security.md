@@ -2,7 +2,7 @@
 
 > **Scope**: All central (`database/migrations/`) and tenant (`database/migrations/tenant/`) migrations, central seeders (`database/seeders/`), tenant seeders (`database/seeders/Tenant/`), and factories (`database/factories/`).
 >
-> **Applies to**: Laravel 10 + `stancl/tenancy` v3 multi-tenant SaaS
+> **Applies to**: Laravel 12 + `stancl/tenancy` v3 multi-tenant SaaS
 
 ---
 

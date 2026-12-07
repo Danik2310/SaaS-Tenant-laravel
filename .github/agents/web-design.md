@@ -15,7 +15,7 @@ That skill contains the motion tokens, responsive rules, performance and accessi
 - React 18 + Inertia.js (data via props, not fetch)
 - Tailwind CSS 3 (primary styling for public pages)
 - MUI v7 â€” app/dashboard shell only, not marketing pages
-- Vite 5; CSS-first animations (no animation library installed)
+- Vite 6; CSS-first animations (no animation library installed)
 
 ---
 

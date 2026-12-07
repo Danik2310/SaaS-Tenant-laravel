@@ -1,426 +1,159 @@
 ---
 name: CI Agent
-description: Enforces GitHub Actions CI pipeline standards for the multi-tenant SaaS project. Activate me when creating or modifying any .github/workflows/ file, when a task could break CI (dependency changes, env vars, migrations, config files), or when debugging a failed pipeline. I also define what the CI pipeline must check before any PR is merged. Add me to the Sub-agents table in AGENTS.md under the row for .github/workflows/ or CI.
+description: Explains the GitHub Actions CI pipeline for the multi-tenant SaaS project. Activate when modifying .github/workflows/, when a change could break CI (dependencies, env vars, migrations, config), or when debugging a failed pipeline.
 ---
 
 # CI Agent
 
 ## Project context
 
-- **Stack**: Laravel 12 + PHP 8.2 + MySQL / React 18 + Vite 5 + Vitest
-- **Multi-tenancy**: `stancl/tenancy` v3 — CI must initialize tenancy correctly
-- **Two test suites**: PHPUnit (PHP) + Vitest (JS) — both must be green
-- **Two Vite entry points**: `app.jsx` (tenant) + `landlord/app.jsx` (admin)
-- **Known issue**: dual MySQL connection config (`mysql` + `mysql_central`) — CI database setup must mirror this
-
----
-
-## Required workflows
-
-### 1. `ci.yml` — runs on every PR and push to `main`
-
-```yaml
-# .github/workflows/ci.yml
-name: CI
-
-on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
-
-jobs:
-  php:
-    name: PHP Tests
-    runs-on: ubuntu-latest
-
-    services:
-      mysql:
-        image: mysql:8.0
-        env:
-          MYSQL_ROOT_PASSWORD: password
-          MYSQL_DATABASE: saas_app
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=3
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.2'
-          extensions: mbstring, pdo, pdo_mysql, redis
-          coverage: xdebug
-
-      - name: Cache Composer dependencies
-        uses: actions/cache@v4
-        with:
-          path: vendor
-          key: composer-${{ hashFiles('composer.lock') }}
-          restore-keys: composer-
-
-      - name: Install PHP dependencies
-        run: composer install --no-interaction --prefer-dist --optimize-autoloader
-
-      - name: Setup environment
-        run: |
-          cp .env.example .env.testing
-          php artisan key:generate --env=testing
-
-      - name: Configure test database
-        run: |
-          mysql -h 127.0.0.1 -u root -ppassword -e "
-            CREATE DATABASE IF NOT EXISTS saas_app_central;
-            GRANT ALL PRIVILEGES ON *.* TO 'root'@'%';
-          "
-
-      - name: Run central migrations
-        run: php artisan migrate --env=testing --force
-
-      - name: Run PHP tests
-        run: php artisan test --parallel --coverage-clover coverage.xml
-        env:
-          DB_CONNECTION: mysql
-          DB_HOST: 127.0.0.1
-          DB_PORT: 3306
-          DB_DATABASE: saas_app
-          DB_USERNAME: root
-          DB_PASSWORD: password
-          CACHE_DRIVER: array
-          QUEUE_CONNECTION: sync
-          SESSION_DRIVER: array
-
-      - name: Upload coverage
-        uses: codecov/codecov-action@v4
-        with:
-          file: coverage.xml
-        continue-on-error: true
-
-  js:
-    name: JS Tests
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: latest
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'pnpm'
-
-      - name: Install JS dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Run Vitest
-        run: pnpm test -- --reporter=verbose
-
-  lint:
-    name: Code Style
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.2'
-
-      - name: Cache Composer dependencies
-        uses: actions/cache@v4
-        with:
-          path: vendor
-          key: composer-${{ hashFiles('composer.lock') }}
-
-      - name: Install PHP dependencies
-        run: composer install --no-interaction --prefer-dist
-
-      - name: Run Pint (PHP code style)
-        run: ./vendor/bin/pint --test
-
-  security:
-    name: Security Audit
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.2'
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: latest
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: |
-          composer install --no-interaction --prefer-dist
-          pnpm install --frozen-lockfile
-
-      - name: PHP security audit
-        run: composer audit
-
-      - name: JS security audit
-        run: pnpm audit --audit-level high
-```
-
-### 2. `build.yml` — verifies Vite builds on every PR
-
-```yaml
-# .github/workflows/build.yml
-name: Build
-
-on:
-  pull_request:
-    branches: [main]
-
-jobs:
-  vite:
-    name: Vite Build
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: latest
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'pnpm'
-
-      - name: Install JS dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build tenant bundle
-        run: pnpm build
-
-      - name: Verify build output
-        run: |
-          test -d public/build || (echo "Build output missing" && exit 1)
-          test -f public/build/manifest.json || (echo "Manifest missing" && exit 1)
-```
-
-### 3. `deploy.yml` — runs on push to `main` only after CI passes
-
-```yaml
-# .github/workflows/deploy.yml
-name: Deploy
-
-on:
-  push:
-    branches: [main]
-
-jobs:
-  deploy:
-    name: Deploy to Production
-    runs-on: ubuntu-latest
-    needs: [php, js, lint, security]  # CI must pass first
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Deploy
-        run: echo "Add your deploy step here (Forge, Envoyer, SSH, etc.)"
-        # Example with Laravel Forge:
-        # run: curl -s "${{ secrets.FORGE_DEPLOY_WEBHOOK }}"
-```
-
----
-
-## `.env.testing` — required variables for CI
-
-CI must have these set. Add to GitHub Actions secrets for anything sensitive.
-
-```env
-APP_ENV=testing
-APP_KEY=                    # generated by php artisan key:generate --env=testing
-APP_DEBUG=false
-
-DB_CONNECTION=mysql
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=saas_app
-DB_USERNAME=root
-DB_PASSWORD=password
-
-# Second connection mirrors the first in CI (dev shortcut — both point to saas_app)
-DB_CENTRAL_HOST=127.0.0.1
-DB_CENTRAL_PORT=3306
-DB_CENTRAL_DATABASE=saas_app
-DB_CENTRAL_USERNAME=root
-DB_CENTRAL_PASSWORD=password
-
-CACHE_DRIVER=array
-QUEUE_CONNECTION=sync
-SESSION_DRIVER=array
-
-# Tenancy
-TENANCY_DB_AUTO_DELETE=false
-```
-
----
-
-## GitHub secrets required
-
-Add these in **Settings → Secrets and variables → Actions**:
-
-| Secret | Used by |
-|--------|---------|
-| `DB_PASSWORD` | PHP test job (if not using `password` default) |
-| `FORGE_DEPLOY_WEBHOOK` | deploy.yml (if using Laravel Forge) |
-| `CODECOV_TOKEN` | coverage upload (optional) |
-
----
-
-## Branch protection rules
-
-Set in **Settings → Branches → Add rule** for `main`:
-
-```
-✅ Require status checks to pass before merging
-   Required checks:
-   - PHP Tests
-   - JS Tests
-   - Code Style
-   - Security Audit
-   - Vite Build
-
-✅ Require branches to be up to date before merging
-✅ Require pull request reviews before merging (1 reviewer minimum)
-❌ Allow force pushes — NEVER enable this on main
-❌ Allow deletions — NEVER enable this on main
-```
-
----
+- Laravel 12 / PHP 8.3 / MySQL 8; React 18 + Vite 6 + Vitest 4.
+- `stancl/tenancy` database-per-tenant; tenant tests issue `CREATE DATABASE`.
+- Two test suites: PHPUnit 11 and Vitest 4. Playwright is local-only.
+- `.github/workflows/ci.yml` is the only workflow and the source of truth.
+  If this guide and the workflow disagree, the workflow wins.
+
+## Pipeline (`ci.yml`)
+
+Runs on push and pull request to `main`; the concurrency group cancels
+superseded runs for the same ref.
+
+### `lint`
+
+- `./vendor/bin/pint --test`
+- `php scripts/check-doc-anchors.php` (stale `file:line` references in `docs/`
+  fail the job)
+- `composer audit --locked --no-interaction`
+- Shard guard: every `tests/**/*Test.php` file must appear exactly once in the
+  `php-tests` matrix. Unassigned or duplicated files fail the job.
+
+### `php-tests` (4 shards)
+
+- MySQL 8 service, database `saas_app_testing`, `root` with an empty password.
+- `composer install`, `.env` setup, `php artisan key:generate`,
+  `php artisan optimize:clear`, and removal of `public/hot`.
+- `pnpm install --frozen-lockfile` and `pnpm run build`: full-page Inertia
+  tests need a real Vite manifest.
+- Runs `./vendor/bin/phpunit <explicit file list> --log-junit junit-shard-N.xml`.
+- Slow tests (`#[Group('slow')]`) are **not** excluded; they remain assigned to
+  a shard and run in CI. `composer test:fast` is the local command that skips
+  them.
+- Uploads the JUnit report and `storage/logs/laravel.log` on failure.
+
+### `frontend`
+
+- `pnpm audit --audit-level=high`
+- `pnpm exec vitest run`
+- `pnpm run build`
+
+Playwright is **not** run in CI; run it locally with a seeded app and valid
+`.env` credentials.
+
+## Adding or moving a test file
+
+1. Add the path to exactly one shard in `.github/workflows/ci.yml`.
+2. Keep shards balanced by summed per-file time from
+   `storage/logs/junit-*.xml` (largest-first bin-packing); the target is the
+   slowest shard, not the number of files.
+3. Mark tests that provision real tenant databases or wipe the central schema
+   with `#[Group('slow')]` on the class.
+4. Verify the guard locally:
+
+   ```bash
+   grep -oE 'tests/[A-Za-z0-9_/]+\.php' .github/workflows/ci.yml | sort -u
+   find tests -name '*Test.php' | sort
+   ```
+
+   The two lists must match; no missing files and no duplicates in the matrix.
 
 ## CI-aware coding rules
 
 ### When adding a new environment variable
 
-1. Add it to `.env.example` with a placeholder value
-2. Add it to `.env.testing` with a safe CI value
-3. Add the secret to GitHub Actions if the value is sensitive
-4. Document it in the relevant module's `ServiceProvider`
-
-Never add a variable only to your local `.env` — CI will fail silently.
+- Document it in `.env.example` (never commit real secrets).
+- Add it to the `php-tests` env block if tests need it.
+- Run `php artisan optimize:clear` after changing cached config.
 
 ### When adding a PHP dependency
 
-```bash
-composer require vendor/package
-```
-
-After adding:
-- Run `composer audit` locally — if it fails, CI will fail
-- Check the package doesn't require extensions not in the CI `setup-php` step
-- If a new extension is needed, add it to `extensions:` in `ci.yml`
+- Commit `composer.json` and `composer.lock` together.
+- Run `composer audit --locked`; new advisories fail CI.
+- Do not bypass the audit with ignore flags in CI.
 
 ### When adding a JS dependency
 
-```bash
-pnpm add package
-```
-
-After adding:
-- Run `pnpm audit --audit-level high` locally — if it fails, CI will fail
-- Never use `--ignore-scripts` or `--shamefully-hoist` to bypass issues — fix the conflict
-- Commit both `package.json` and `pnpm-lock.yaml` together
+- Commit `package.json` and `pnpm-lock.yaml` together.
+- Run `pnpm audit --audit-level=high`.
+- Waivers live in `pnpm-workspace.yaml`; document the rationale and review
+  trigger in `docs/security/known-advisories.md`.
 
 ### When adding a migration
 
-- Central migrations: `database/migrations/` — run by `php artisan migrate` in CI
-- Tenant migrations: `database/migrations/tenant/` — NOT run automatically in CI
-- If a Feature test needs tenant DB setup, initialize tenancy in `setUp()` — CI handles it
+- Central migrations: `database/migrations/`; CI runs them for the test DB.
+- Tenant migrations: `database/migrations/tenant/`; tests create tenant DBs and
+  run them through the provisioning path.
+- Migrations must be reversible; `MigrationUpDownTest` and
+  `TenantMigrationTest` roll them back.
 
 ### When modifying `config/app.php`
 
-If you add a new module `ServiceProvider`, verify it loads without errors:
-```bash
-php artisan config:clear && php artisan route:list
-```
-CI will catch `ServiceProvider` boot errors on `php artisan test`.
-
----
+- Run `php artisan config:clear` and `php artisan route:list` locally.
+- A broken service provider surfaces as a boot error in every PHPUnit shard.
 
 ## Debugging CI failures
 
-### PHP tests hang or timeout
+### PHP tests return 500 or miss the Vite manifest
 
-Cause: dual MySQL connection config — `mysql` and `mysql_central` both try to connect.
+Run `pnpm run build` and remove `public/hot`; CI never runs a dev server and
+must use the built manifest.
 
-Fix: In CI, set both to the same host/db. Verify `.env.testing` has both `DB_*` and `DB_CENTRAL_*` pointing to the CI MySQL service.
+### PHP tests hang or time out
 
-### Vitest fails with import errors
+- Check that `mysql` and `mysql_central` point at the same test database.
+- Look for orphan tenant databases; `Tests\TestCase` drops `tenanttest-*`
+  databases, but a crashed run can leave locks.
+- Run `php artisan optimize:clear` before retrying.
 
-Cause: a module moved during restructuring left a stale import.
+### Vitest fails with an import error
 
-Fix locally:
+A module moved and left a stale import. Run the failing file directly:
+
 ```bash
-npx vitest run --reporter=verbose 2>&1 | grep "Cannot find module"
+pnpm exec vitest run tests/frontend/components/PlanCard.test.jsx
 ```
 
 ### Pint fails
 
-Cause: code was written without running Pint locally.
-
-Fix: always run `./vendor/bin/pint` before pushing. The `/super-commit` command does this automatically.
-
-### `composer audit` fails
-
-Cause: a dependency has a known CVE.
-
-Fix: update the package with `composer update vendor/package`. If no fix exists, document the exception in `composer.json`:
-```json
-"audit": {
-    "abandoned": "report",
-    "ignore": {
-        "CVE-XXXX-XXXXX": "Reason: no fix available, mitigated by X"
-    }
-}
+```bash
+./vendor/bin/pint
 ```
 
----
+### Doc anchors fail
+
+`php scripts/check-doc-anchors.php` prints the stale file and expected line.
+Update the `docs/` reference, then rerun.
+
+### The shard guard fails
+
+A new `*Test.php` is missing from the matrix or appears twice. Assign it to
+exactly one shard.
+
+### `composer audit` or `pnpm audit` fails
+
+Update the dependency. If no fix exists, document the exception in
+`docs/security/known-advisories.md` (and the pnpm waiver file for JS).
 
 ## Pre-PR checklist
 
-Before opening any pull request, verify locally:
-
-```
-[ ] ./vendor/bin/pint — no style errors
-[ ] composer audit — no high/critical vulnerabilities
-[ ] pnpm audit --audit-level high — no high/critical vulnerabilities
-[ ] php artisan test — all PHP tests green
-[ ] pnpm test — all JS tests green
-[ ] pnpm build — Vite build completes without errors
-[ ] .env.example updated if new env vars were added
-[ ] pnpm-lock.yaml committed alongside package.json changes
-[ ] No hardcoded secrets or API keys in any file
+```text
+[ ] ./vendor/bin/pint --test
+[ ] php scripts/check-doc-anchors.php
+[ ] composer audit --locked
+[ ] pnpm audit --audit-level=high
+[ ] composer test:fast          # or php artisan test for fast + slow
+[ ] pnpm run test:run
+[ ] pnpm run build
+[ ] pnpm run test:e2e:smoke     # local only, seeded app + .env credentials
 ```
 
-These are the exact checks CI runs. If they pass locally, CI will pass.
+These mirror the CI checks. Playwright is local-only; CI does not run it.
