@@ -70,7 +70,11 @@
         "dev": [
         "@php artisan serve",
         "pnpm run dev"
-        ]
+        ],
+        "test:fast": "@php artisan test --exclude-group=slow",
+        "test:slow": "@php artisan test --group=slow",
+        "test:unit": "@php artisan test --testsuite=Unit",
+        "test:feature": "@php artisan test --testsuite=Feature"
     },
     "extra": {
         "laravel": {

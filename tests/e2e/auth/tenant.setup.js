@@ -7,7 +7,7 @@ const password = process.env.TENANT_PASSWORD;
 
 test.use({ baseURL });
 
-test('authenticate tenant user and save storage state', async ({ page }) => {
+test('authenticate tenant user and save storage state @smoke', async ({ page }) => {
     if (!password) {
         throw new Error('TENANT_PASSWORD must be set in .env for tenant E2E setup.');
     }

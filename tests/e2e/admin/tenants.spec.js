@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('tenant management loads for an authenticated admin', async ({ page }) => {
+test('tenant management loads for an authenticated admin @smoke', async ({ page }) => {
     await page.goto('/admin/dashboard', { waitUntil: 'domcontentloaded' });
 
     await expect(page.getByRole('heading', { name: 'Dashboard Overview', level: 1 })).toBeVisible();

@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 const email = process.env.ADMIN_EMAIL;
 const password = process.env.ADMIN_PASSWORD;
 
-test('authenticate admin and save storage state', async ({ page }) => {
+test('authenticate admin and save storage state @smoke', async ({ page }) => {
     if (!email || !password) {
         throw new Error('ADMIN_EMAIL and ADMIN_PASSWORD must be set in .env for admin E2E setup.');
     }
