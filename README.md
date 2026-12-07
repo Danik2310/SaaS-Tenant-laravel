@@ -1,29 +1,138 @@
-# SaaS App
+<p align="center">
+  <img src="docs/images/logo.svg" alt="ShoppingLi logo" width="96" height="96" />
+</p>
 
-Multi-tenant SaaS platform built with Laravel 12 and React 18, using a **modular monolith** architecture with domain-driven organization. Powered by `stancl/tenancy` v3 for database-per-tenant isolation.
+<h1 align="center">ShoppingLi</h1>
 
-## Stack
+<p align="center">
+  Inventory &amp; product management for your shop.<br />
+  Products, warehouses, and stock in one clean workspace.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Danik2310/SaaS-Tenant-laravel/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Danik2310/SaaS-Tenant-laravel/ci.yml?branch=main&amp;label=CI" /></a>
+  <img alt="Laravel 12" src="https://img.shields.io/badge/Laravel-12-FF2D20?logo=laravel&amp;logoColor=white" />
+  <img alt="PHP 8.3" src="https://img.shields.io/badge/PHP-8.3-777BB4?logo=php&amp;logoColor=white" />
+  <img alt="React 18" src="https://img.shields.io/badge/React-18-149ECA?logo=react&amp;logoColor=white" />
+  <img alt="Vite 6" src="https://img.shields.io/badge/Vite-6-646CFF?logo=vite&amp;logoColor=white" />
+  <img alt="MySQL 8" src="https://img.shields.io/badge/MySQL-8-4479A1?logo=mysql&amp;logoColor=white" />
+</p>
+
+<p align="center">
+  <a href="#overview">Overview</a> ·
+  <a href="#tech-stack">Tech stack</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#commands">Commands</a> ·
+  <a href="#testing">Testing</a> ·
+  <a href="#documentation">Documentation</a>
+</p>
+
+## Overview
+
+ShoppingLi is a multi-tenant SaaS platform built as a modular monolith. It gives each business its own isolated workspace for catalog and inventory operations, while a central admin panel manages tenants, plans, billing, and platform operations.
+
+**Two surfaces, one codebase:**
+
+- **Central admin** — tenant lifecycle, staff, roles/permissions, plans, subscriptions, payment methods, activity logs, exports, and God Mode impersonation.
+- **Tenant workspace** — products, categories, warehouses, inventory movements, dashboard metrics, billing/plan settings, notifications, and workspace settings.
+
+**Core capabilities:**
+
+- Database-per-tenant isolation with automatic provisioning and tenant-scoped context.
+- Plan-based feature and resource gating (users, storage, warehouses, products).
+- JWT-cookie authentication for both tenant and admin guards, with separate secrets.
+- Inertia.js SPA experience with React 18 and MUI.
+- Real-time-ready stack with Laravel Reverb/Echo and Stripe billing integrations.
+
+## Tech stack
 
 | Layer | Technology |
-|-------|-----------|
+|---|---|
 | Backend | Laravel 12, PHP 8.3+ |
-| Frontend | React 18, Inertia.js v2, Tailwind CSS 3 |
-| UI Components | MUI v7, Material React Table v3 |
-| Auth & Permissions | Spatie Laravel Permission v6, Sanctum v4 |
-| Multi-tenancy | stancl/tenancy v3 (database-per-tenant) |
-| Build | Vite 5 (port 5174, strict) |
-| Testing | PHPUnit 11 (PHP), Vitest 4 (JS) |
-| API Docs | Scribe v5 |
-| Charts | Chart.js v4 (react-chartjs-2) |
+| Frontend | React 18, Inertia.js (Laravel adapter v2, React adapter v1.3), Tailwind CSS 3 |
+| UI | MUI v7, Material React Table v3, Emotion |
+| Charts | Chart.js v4 + react-chartjs-2 |
+| Auth & access | JWT (`php-open-source-saver/jwt-auth`) for `web` and `admin` guards, Spatie Laravel Permission v6, Sanctum v4 (tokens/SPA support) |
+| Multi-tenancy | `stancl/tenancy` v3 (database-per-tenant) |
+| Billing | Laravel Cashier v16, Stripe PHP SDK |
+| Build | Vite 6, Laravel Vite Plugin, pnpm |
+| Testing | PHPUnit 11, Vitest 4, Playwright |
+| API docs | Scribe v5 |
 
-## Prerequisites
+## Architecture
+
+The codebase is organized by business domain, not by technical layer. Cross-module communication should go through `app/Shared/Contracts/`, container bindings, or events; prefer those boundaries when adding new code.
+
+```mermaid
+flowchart LR
+    U[Browser] --> C[Central host]
+    U --> T[Tenant host]
+
+    C --> CA[Admin Inertia app]
+    T --> TA[Tenant Inertia app]
+
+    CA --> L[Laravel 12]
+    TA --> L
+
+    L --> CD[(Central MySQL)]
+    L --> TD[(Tenant MySQL DBs)]
+
+    L --> Q[Queue / Scheduler]
+    L --> R[Reverb / Broadcasting]
+    L --> S[Stripe]
+```
+
+### Module layout
+
+```text
+app/
+├── Billing/      # Subscriptions, payments, Stripe/webhook flows
+├── Plans/        # Plan definitions, limits, feature gating
+├── Products/     # Products, categories, warehouses, inventory
+├── Tenants/      # Tenant lifecycle, provisioning, state, metrics
+├── Shared/       # Contracts, middleware, jobs, support, cross-cutting services
+├── Http/         # Tenant auth/profile controllers and admin form requests
+├── Models/       # Eloquent models (central + tenant)
+└── Onboarding/   # Onboarding flow
+
+resources/js/
+├── app.jsx                 # Tenant-facing Inertia entry
+├── landlord/app.jsx        # Admin Inertia entry
+├── Pages/                  # Inertia pages
+├── modules/                # Feature UI
+├── Layouts/                # Shared layouts
+└── Components/             # Reusable UI components
+```
+
+### Design patterns in use
+
+| Pattern | Where it shows up |
+|---|---|
+| Strategy | Plan/resource behavior and notification behavior |
+| Factory | Payment gateway and plan-feature resolution |
+| Adapter | Stripe / MercadoPago integrations |
+| State | Tenant lifecycle transitions |
+| Observer | Tenant and domain-model side effects |
+| Command | Reversible admin operations |
+| Decorator | Cached tenant repository |
+| Template Method | Onboarding flows |
+| Builder | Tenant provisioning pipeline |
+| Facade-style entry point | Tenant management service |
+
+For the real request flow and tenancy behavior, start with [`docs/architecture/README.md`](docs/architecture/README.md).
+
+## Getting started
+
+### Prerequisites
 
 - PHP 8.3+
-- Node.js 18+
+- Composer
+- Node.js 20+ (recommended for the current Vite/Vitest toolchain)
+- pnpm
 - MySQL 8.0+
-- Composer, pnpm
 
-## Setup
+### Install
 
 ```bash
 # Install dependencies
@@ -33,296 +142,184 @@ pnpm install
 # Environment
 cp .env.example .env
 php artisan key:generate
+```
 
-# Configure DB credentials in .env, then:
+Configure your database and app values in `.env`, then run:
+
+```bash
 php artisan migrate
-
-# Seed the database (plans, tenants, payments, etc.)
 php artisan db:seed
 
-# One-time world catalog: 250 countries, 5,017 states, 150,734 cities
+# One-time world catalog (countries/states/cities)
 php -d memory_limit=1G artisan world:install
 
 # Refresh cached lookups after the catalog changes
 php artisan optimize:clear
 ```
 
-`world:install` is separate from `db:seed` and is safe to re-run: it adopts
-existing rows by natural key and records source IDs in `world_data_records`.
-On first run it publishes the package seeder and translations, but it does not
-overwrite the tracked `config/world.php`. Do not add the world seeder to
-`DatabaseSeeder`.
+### Important setup notes
 
-### Environment Variables
+- `php artisan db:seed` expects `QUEUE_CONNECTION=sync` and a taggable cache driver (`array` or `redis`). The default `.env.example` uses `QUEUE_CONNECTION=database` and `CACHE_DRIVER=redis`; adjust local values before seeding if needed.
+- `world:install` is separate from `db:seed`. It is safe to re-run and does not overwrite tracked `config/world.php`. Do not add the world seeder to `DatabaseSeeder`.
+- The first host in `CENTRAL_DOMAINS` owns canonical route names and should be the host you browse.
+- `localhost` and `127.0.0.1` are different cookie hosts. Use the same host as `APP_URL`, and register that exact callback URL for Google OAuth.
+- Set `FRONTEND_URL` to the exact frontend origin (scheme + host + port, no trailing slash). In production, CORS fails closed when this is missing.
+- Create the MySQL test database once before running PHPUnit:
 
-| Variable | Purpose | Default |
-|----------|---------|---------|
-| `CENTRAL_DOMAINS` | Comma-separated central hosts. The **first** entry owns the canonical route names (`register.tenant`, …), so it must be the host you browse | `127.0.0.1,localhost` |
-| `ADMIN_EMAIL` | Admin login email | `admin@example.com` |
-| `ADMIN_PASSWORD` | Admin login password | _(set in .env)_ |
-| `TENANT_PASSWORD` | Default password for seeded tenants | _(set in .env)_ |
-| `FRONTEND_URL` | Exact frontend origin allowed by CORS (required in production) | `http://localhost:5174` |
-| `QUEUE_CONNECTION` | Must be `sync` for seeding | `sync` |
-| `CACHE_DRIVER` | Must be `array` or `redis` for tenancy | `redis` |
-| `DEV_STACK` | `php artisan serve` also starts Vite + Reverb (local only) | `false` |
+```sql
+CREATE DATABASE IF NOT EXISTS saas_app_testing;
+```
 
-## Development
+### Local development
 
 ```bash
-# One command: Laravel (:8000) + Vite (:5174) + Reverb (:8080).
-# Requires DEV_STACK=true in .env (on in the local .env, off in .env.example).
-# Ctrl+C stops all three and removes public/hot.
+# Laravel (:8000) + Vite (:5174) + Reverb (:8080)
+# Requires DEV_STACK=true in .env
 php artisan serve
 
-# Bind the built-in server to a hostname instead of 127.0.0.1. `serve` accepts
-# options only — `php artisan serve localhost` is invalid. The name also reaches
-# the default bind, so this is only needed to own the socket on that address.
-php artisan serve --host=localhost
-
-# Vite and Reverb only, if Laravel is served by Laragon/Nginx/Valet
+# If Laravel is served by Laragon/Nginx/Valet, run frontend/realtime separately
 pnpm run dev
 php artisan reverb:start
 ```
 
-Laragon/Apache keeps port 80 for tenant vhosts. With `artisan serve`, tenant
-sites are reachable at `http://<tenant>.sasapp:8000` after adding the host to
-your hosts file — the port is stripped before tenant identification.
-
-`localhost:8000` and `127.0.0.1:8000` are different cookie hosts. Open the app on
-the same host as `APP_URL`, and register that exact `GOOGLE_REDIRECT_URI` in
-Google Cloud Console — mixing the two mid-flow loses the OAuth session.
+Tenant subdomains are resolved by host. With `php artisan serve`, tenant sites are reachable at `http://<tenant>.sasapp:8000` after adding the host to your hosts file.
 
 ## Commands
 
+### Frontend
+
 ```bash
-pnpm run dev             # Vite dev server
+pnpm run dev             # Vite dev server (port 5174)
 pnpm run build           # Production build
-pnpm run test            # Vitest (JS)
-pnpm run test:ui         # Vitest with UI
-
-php artisan test                 # PHPUnit (all tests)
-php artisan test --filter=Name   # Single test
-./vendor/bin/pint                # Code style fixer
-
-php artisan db:seed              # Seed full database
-php artisan tenants:migrate      # Migrate all tenant DBs
-php artisan optimize:clear       # Clear all caches
-php artisan optimize             # Rebuild optimized cache (production)
+pnpm run test:run        # Vitest one-shot
+pnpm exec vitest run     # Vitest one-shot (equivalent)
+pnpm run test            # Vitest watch mode
+pnpm run test:ui         # Vitest UI
+pnpm run test:coverage   # Vitest coverage
 ```
 
-## Architecture
-
-### Modular Monolith
-
-Code is organized by **business domain** with GoF design patterns applied within each module. Not a layered monolith — controllers, services, and repositories are not grouped at the top level.
-
-```
-app/
-├── Billing/          # Plans, subscriptions, payments, gateways
-├── Plans/            # Plan definitions and feature gating
-├── Products/         # Tenant product management
-├── Tenants/          # Tenant lifecycle and management
-└── Shared/           # Cross-cutting (middleware, contracts, exceptions)
-```
-
-### Module Boundaries
-
-- Modules communicate **only** through interfaces in `Shared/Contracts/`, events, or the service container
-- No cross-module concrete imports — always use interfaces or events
-- `Shared/` is the only module importable by all others
-- Each module has its own `ServiceProvider` binding interfaces, registering listeners, and artisan commands
-
-### Design Patterns
-
-| Pattern | Usage |
-|---------|-------|
-| **Strategy** | Plan-based behavior (resource limits, notifications) |
-| **Factory** | Payment gateway selection, plan features |
-| **Adapter** | External services (Stripe, MercadoPago) |
-| **State** | Tenant lifecycle (Trial, Active, Suspended, Deleted) |
-| **Observer** | Tenant events (provisioned, suspended, reactivated) |
-| **Command** | Reversible admin operations (suspend, restore) |
-| **Decorator** | Cached repository (CachedTenantRepository) |
-| **Template Method** | Onboarding flows |
-| **Builder** | Multi-step tenant provisioning |
-| **Facade** | TenantManager entry point |
-
-### Application Structure
-
-- **SPA** via Inertia.js — React components in `resources/js/Pages/` and `resources/js/modules/`
-- **Two Vite entry points**: `resources/js/app.jsx` (tenant-facing), `resources/js/landlord/app.jsx` (admin panel)
-- **Path alias**: `@/` → `resources/js/`
-- **Two migration directories**: `database/migrations/` (central), `database/migrations/tenant/` (per-tenant)
-- **Dual DB connections**: `mysql` (default tenant), `mysql_central` (explicit central ops)
-
-### Domain Modules
-
-| Module | Purpose | Key Classes |
-|--------|---------|-------------|
-| **Billing** | Subscriptions, payments, payment gateways | SubscriptionPaymentController, StripePaymentAdapter, MercadoPagoAdapter, PaymentGatewayFactory, ResourceEnforcementFactory |
-| **Plans** | Plan definitions, feature gating, limits | PlanController, Plan model with PlanFeature relations |
-| **Products** | Tenant product CRUD, categories, warehouses, inventory | ProductController, CategoryController, WarehouseController, InventoryMovementController |
-| **Tenants** | Lifecycle, provisioning, metrics, states | TenantManager, TenantBuilder, TenantStateManager, CachedTenantRepository, DatabaseService |
-| **Shared** | Middleware, contracts, permissions, exports | CheckTenantState, RequiresPlanFeature, TenantAwarePermissionRegistrar, ExportService |
-
-## Admin Panel
-
-### Features
-
-| Section | Features |
-|---------|----------|
-| **Overview** | Dashboard with stats cards, tenant growth chart, status donut chart, recent tenants table |
-| **Tenant Management** | Create/edit/delete tenants, bulk operations, migrate DB, view database info, change plan, suspend/activate |
-| **Resource Usage** | Tenant resource metrics (users, storage, products, warehouses) |
-| **Staff Management** | CRUD staff accounts, toggle active status, assign roles/permissions |
-| **Roles & Permissions** | CRUD roles and permissions with prerequisite validation |
-| **Subscriptions** | Subscription listing with tenant info, payment history per subscription, record payments inline |
-| **Payment Methods** | CRUD payment methods, toggle active/inactive, Stripe/PayPal/bank transfer |
-| **Plans** | Plan management with resource limits (users, storage, warehouses, products), feature flags |
-| **System Settings** | Global application settings |
-| **Activity Logs** | Filterable activity log viewer with log name and causer filters |
-| **God Mode** | Impersonate any tenant for support/debugging |
-| **My Profile** | Admin profile and password management |
-
-### Permissions (9)
-
-`manage tenants`, `manage staff`, `manage plans`, `manage subscriptions`, `manage payment methods`, `manage settings`, `view activity logs`, `impersonate tenants`, `manage profile`
-
-## Multi-Tenancy
-
-### Database-per-Tenant
-
-Each tenant gets its own MySQL database (`tenant{tenant_id}`), provisioned automatically via `stancl/tenancy`. The central database stores tenant registry, admin users, plans, and subscriptions.
-
-### Bootstrappers
-
-1. `DatabaseTenancyBootstrapper` — switches DB connection
-2. `CacheTenancyBootstrapper` — tenant-scoped cache tags
-3. `FilesystemTenancyBootstrapper` — tenant-scoped storage paths
-4. `QueueTenancyBootstrapper` — tenant context for queued jobs
-
-### Tenant Lifecycle States
-
-`Trial` → `Active` → `Suspended` → `Active` (reactivate) or `Deleted`
-
-### Seeding Pipeline
+### Backend
 
 ```bash
-php artisan db:seed
+php artisan serve                 # App server (optionally starts Vite/Reverb with DEV_STACK=true)
+php artisan test                  # PHPUnit
+php artisan test --filter=Name    # Single test
+php artisan tenants:migrate       # Migrate all tenant DBs
+php artisan tenants:rollback      # Roll back tenant migrations
+php artisan optimize:clear        # Clear caches
+php artisan optimize              # Rebuild optimized cache
+php artisan scribe:generate       # Regenerate API docs
 ```
 
-Executes 9 seeders in order:
+### Quality
 
-1. **CentralRolePermissionSeeder** — Spatie roles and permissions for admin guard
-2. **PlanSeeder** — 4 plans: Free ($0), Growth ($15), Pro ($29), Enterprise ($99)
-3. **StaffSeeder** — 4 admin users (requires `ADMIN_PASSWORD` env)
-4. **GlobalSettingSeeder** — System-level settings
-5. **PaymentMethodSeeder** — Stripe, PayPal, bank transfer methods
-6. **TenantSeeder** — 30 tenants with provisioning pipeline (create DB → migrate → seed tenant data)
-7. **SubscriptionPaymentSeeder** — Realistic payment history across subscriptions
-8. **TenantResourceUsageSeeder** — Usage metrics
-9. **ActivityLogSeeder** — Sample activity log entries
-
-Each tenant seeder runs: TenantUserRolePermissionSeeder → TenantDataSeeder (users, customers, products, orders, warehouses, categories, settings).
-
-## API Endpoints
-
-All admin endpoints are under `/admin` with `auth:admin` guard + Spatie permission middleware.
-
-| Group | Endpoints | Permission |
-|-------|-----------|------------|
-| Auth & Dashboard | 5 | — |
-| Admin Profile | 4 | `manage profile` |
-| Tenant Management | 12 | `manage tenants` |
-| Dropdown Lists | 2 | — |
-| Staff Management | 11 | `manage staff` |
-| Plans | 5 | `manage plans` |
-| Payment Methods | 6 | `manage payment methods` |
-| Subscriptions | 4 | `manage subscriptions` |
-| Roles & Permissions | 8 | `manage staff` |
-| Activity Logs | 4 | `view activity logs` |
-| Global Settings | 3 | `manage settings` |
-| Data Export | 3 | `manage tenants` |
-| Resource Usage | 2 | `manage tenants` |
-| Impersonation | 2 | `impersonate tenants` |
-| **Total** | **69** | |
+```bash
+./vendor/bin/pint                 # Fix PHP style
+./vendor/bin/pint --test          # Check PHP style
+php scripts/check-doc-anchors.php # Validate doc anchors
+composer audit --locked           # PHP dependency audit
+pnpm audit --audit-level=high     # JS dependency audit
+```
 
 ## Testing
 
-### Structure
-
-```
-tests/
-├── Feature/           # 34 test files (admin, tenants, billing, security, etc.)
-├── Unit/              # 9 test files (model tests)
-tests/frontend/
-├── components/        # 10 component test files
-├── hooks/             # 1 hook test file
-```
-
-**Total: 54 test files**
-
-### Running Tests
+The project uses MySQL for automated tests. PHPUnit reads `.env.testing` and expects a `saas_app_testing` database.
 
 ```bash
-# PHP — all tests
+# PHP tests
 php artisan test
-
-# PHP — single test
 php artisan test --filter=SubscriptionPaymentTest
+php artisan test tests/Feature/Admin/TenantsControllerTest.php
 
-# JS — all tests
-pnpm run test
+# Frontend unit/component tests
+pnpm run test:run
+pnpm exec vitest run tests/frontend/Pages/Tenant/Dashboard.test.jsx
 
-# JS — single test file
-pnpm exec vitest run tests/frontend/components/Subscriptions.test.jsx
+# End-to-end tests (local)
+pnpm run test:e2e
+pnpm run test:e2e -- --project=public
+pnpm run test:e2e -- --project=admin
+pnpm run test:e2e -- --project=tenant
 ```
 
-### Test Configuration
+**Testing notes:**
 
-- **PHPUnit**: standard Laravel structure, testing env uses array cache + sync queue
-- **Vitest**: jsdom environment, setup at `tests/setup.js`, globals enabled
-- **Coverage**: V8 provider (text/html/lcov)
+- Vitest excludes `tests/e2e/**`; Playwright runs those specs.
+- Full-page Inertia PHPUnit tests need built assets (`pnpm run build`) and no stale `public/hot`.
+- Playwright is configured for local runs (not CI). It defaults to Laragon on port 80 and can be pointed elsewhere with `E2E_BASE_URL` / `E2E_TENANT_URL`.
+- Tenant E2E runs use a tenant subdomain; the checked-in default is `empresaabc`, but you can target another active tenant with `E2E_TENANT_SUBDOMAIN` and `E2E_TENANT_EMAIL`.
+- CI shards PHPUnit jobs explicitly; new `*Test.php` files must be assigned to exactly one shard in `.github/workflows/ci.yml`.
 
-### Testing Notes
+## Admin panel
 
-- Feature tests that touch tenant data must call `tenancy()->initialize($tenant)` in `setUp()` and `tenancy()->end()` in `tearDown()`
-- Tests are co-located by module: `tests/Feature/Billing/`, `tests/Feature/Admin/`, etc.
+The admin panel is served from the central domain and backed by guard-aware permissions.
 
-## Key Packages
+| Area | What it covers |
+|---|---|
+| Overview | Platform stats, charts, and recent tenant activity |
+| Tenants | Provisioning, lifecycle actions, plan changes, database/migration tools, resource usage |
+| Staff & access | Staff accounts, roles, permissions, profile management |
+| Billing | Plans, subscriptions, payment history, payment methods |
+| Operations | Global settings, activity logs, exports, God Mode impersonation |
 
-| Package | Purpose |
-|---------|---------|
-| `stancl/tenancy` v3 | Multi-tenancy with database-per-tenant isolation |
-| `inertiajs/inertia-laravel` v2 | SPA-like routing between Laravel and React |
-| `spatie/laravel-permission` v6 | Role/permission system for admin guard |
-| `spatie/laravel-data` v4 | Data transfer objects |
-| `spatie/laravel-activitylog` v4 | Activity logging |
-| `tightenco/ziggy` v2 | Laravel routes available in JavaScript |
-| `knuckleswtf/scribe` v5 | API documentation generator |
-| `material-react-table` v3 | MUI-powered data tables with filtering, sorting, pagination |
-| `chart.js` v4 + `react-chartjs-2` v5 | Charts for dashboard overview |
+Permissions are granular and route-middleware driven (see `app/Shared/Constants/PermissionNames.php`), covering tenants, staff, roles, permissions, plans, subscriptions, payment methods, settings, activity logs, impersonation, and profile management.
+
+## Multi-tenancy
+
+ShoppingLi uses `stancl/tenancy` with a database-per-tenant model.
+
+- **Central database** stores the tenant registry, domains, admin users, plans, subscriptions, and platform settings.
+- **Tenant databases** store workspace data (users, products, inventory, orders, etc.).
+- Tenant routes are resolved by domain and initialized with tenancy bootstrappers for database, cache, filesystem, and queue context.
+
+Typical lifecycle:
+
+```text
+Trial / Free provisioning -> Active -> Suspended -> Active
+                                         \-> Deleted (soft-deleted lifecycle)
+```
+
+The seeder pipeline provisions canonical demo tenants (Free, Pro, Enterprise) and fills them with tenant sample data. Tenant seeding runs through the tenancy provisioning flow, so it depends on a synchronous queue and a taggable cache.
+
+## API and integrations
+
+- **Admin API / web routes**: central admin endpoints are protected by the `admin` JWT guard and permission middleware.
+- **Tenant app**: primarily Inertia routes under tenant domains, with JWT-cookie auth and plan/permission gating.
+- **Webhooks**: Stripe webhooks are handled at `POST /api/v1/webhooks/stripe`.
+- **API docs**: generate Scribe docs with `php artisan scribe:generate`.
 
 ## Production
 
-Required before deploying: set `FRONTEND_URL` to the exact frontend origin
-(scheme + host + port, no trailing slash). `config/cors.php` has no
-`localhost` fallback — leaving it unset fails closed and disables
-cross-origin API access.
+Before deploying:
+
+- Set `APP_URL`, `FRONTEND_URL`, `CENTRAL_DOMAINS`, and tenant domain settings for the real environment.
+- Configure separate JWT secrets (`JWT_SECRET` and `JWT_ADMIN_SECRET`) and production database/Redis credentials.
+- Configure queue workers, scheduler (`php artisan schedule:run`), and Reverb/broadcast settings as needed.
+- Configure Stripe keys/webhook secret when billing is enabled.
+
+Typical deploy steps:
 
 ```bash
-# Clear caches
-php artisan optimize:clear
-
-# Rebuild optimized cache
-php artisan optimize
-
-# Run migrations
-php artisan migrate --force
-
-# Seed (if needed)
-php artisan db:seed
-
-# Build frontend assets
+composer install --no-dev --optimize-autoloader
+pnpm install --frozen-lockfile
 pnpm run build
+
+php artisan migrate --force
+php artisan tenants:migrate --force
+php artisan optimize:clear
+php artisan optimize
 ```
+
+## Documentation
+
+- [`docs/architecture/README.md`](docs/architecture/README.md) — architecture index and documentation standard
+- [`docs/architecture/03-multi-tenancy.md`](docs/architecture/03-multi-tenancy.md) — tenancy model and bootstrapping
+- [`docs/architecture/04-authentication.md`](docs/architecture/04-authentication.md) — JWT guards and cookie transport
+- [`docs/architecture/05-permissions-and-plan-gating.md`](docs/architecture/05-permissions-and-plan-gating.md) — permissions and plan limits
+- [`docs/security/known-advisories.md`](docs/security/known-advisories.md) — reviewed dependency advisories
+
+Project-specific working rules are documented in [`AGENTS.md`](AGENTS.md). The repository currently has no `LICENSE` file; add one before treating the code as open-source licensed.
+
+---
+
+Built with Laravel, Inertia, React, and a database-per-tenant architecture.
