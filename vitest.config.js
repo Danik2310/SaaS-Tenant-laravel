@@ -7,6 +7,10 @@ export default defineConfig({
         environment: 'jsdom',
         setupFiles: ['./tests/setup.js'],
         globals: true,
+        // MUI DataGrid/table tests can take 5–6s just to render under load,
+        // which intermittently tripped the 5s default (they pass in isolation).
+        // A 15s ceiling keeps the suite deterministic without hiding hangs.
+        testTimeout: 15000,
         // Playwright specs live under tests/e2e and are run by Playwright, not
         // Vitest (Vitest's default include also matches **/*.spec.js).
         exclude: [...configDefaults.exclude, 'tests/e2e/**'],

@@ -1,6 +1,10 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach } from 'vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
+
+// MUI DataGrid/table mounting can take several seconds under full-suite load.
+// Keep findBy*/waitFor waits consistent with the raised Vitest test timeout.
+configure({ asyncUtilTimeout: 10000 });
 
 // jsdom has no IntersectionObserver, so any component that reveals itself on
 // scroll (`resources/js/Components/Marketing/Reveal.jsx`) throws while mounting.
