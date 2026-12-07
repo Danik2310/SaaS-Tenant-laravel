@@ -8,10 +8,7 @@ use App\Models\Plan;
 use App\Models\Role;
 use App\Models\Subscription;
 use App\Models\Tenant;
-use Database\Seeders\TenantSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\Schema;
 use Tests\Support\AdminAuthSetup;
 use Tests\TestCase;
 
@@ -480,52 +477,7 @@ class SubscriptionTest extends TestCase
         $response->assertStatus(401);
     }
 
-    // ────────────────────────────────────────────────────────────────────────────
-    // Seeder
-    // ────────────────────────────────────────────────────────────────────────────
-
-    public function test_database_has_subscriptions_after_tenant_seeder(): void
-    {
-        // TenantSeeder only needs these slugs. The lean demo profile caps each
-        // tenant table at 10 records and plan limits no longer drive volume.
-        Plan::factory()->create(['slug' => 'free', 'max_users' => 2]);
-        Plan::factory()->create(['slug' => 'pro', 'max_users' => 5]);
-        Plan::factory()->create(['slug' => 'enterprise', 'max_users' => 10]);
-
-        $tenant = Tenant::create([
-            'id' => 'test-seeder-'.uniqid(),
-            'name' => 'Seeder Test',
-            'email' => 'seeder@test.com',
-            'status' => 'Active',
-            'plan_id' => Plan::where('slug', 'free')->first()->id,
-        ]);
-
-        Artisan::call('db:seed', [
-            '--class' => TenantSeeder::class,
-            '--env' => 'testing',
-        ]);
-
-        foreach ([
-            'contacto@empresaabc.com',
-            'admin@tiendaxyz.com',
-            'info@consultoria123.com',
-        ] as $email) {
-            $tenant = Tenant::where('email', $email)->firstOrFail();
-
-            $this->assertDatabaseHas('subscriptions', [
-                'tenant_id' => $tenant->id,
-                'status' => 'active',
-            ]);
-        }
-
-        // Fresh tenants must arrive with the complete schema. Regression guard
-        // for removing TenantSeeder's redundant migrateTenant() call: the
-        // TenantCreated pipeline (real or cloned) is responsible for migrations.
-        Tenant::where('email', 'contacto@empresaabc.com')->firstOrFail()->run(function () {
-            $this->assertTrue(Schema::hasTable('notifications'),
-                'Fresh seeded tenants should have the notifications table.');
-            $this->assertTrue(Schema::hasColumn('products', 'low_stock_threshold'),
-                'Fresh seeded tenants should have late product-threshold migrations.');
-        });
-    }
+    // Full-seed pipeline coverage (including subscriptions and the fresh tenant
+    // schema guard) lives in Tests\Feature\Seeding\FullSeedPipelineTest. It is
+    // grouped as `slow` because it provisions real tenant databases.
 }

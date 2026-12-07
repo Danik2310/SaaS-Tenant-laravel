@@ -3,18 +3,19 @@
 namespace Tests\Feature;
 
 use App\Models\Domain;
-use App\Models\Plan;
-use App\Models\PlanFeature;
 use App\Models\Tenant;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
+use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
 
 /**
  * Test tenant migration operations (tenants:migrate, tenants:rollback).
+ *
+ * Grouped as `slow` because every test provisions a real tenant database and
+ * runs DDL; `composer test:fast` skips it while `composer test:slow` and CI
+ * still run it.
  *
  * NOTE: This test does NOT use the RefreshDatabase trait because:
  * 1. The test methods call migrate:fresh, tenants:migrate, and tenants:rollback
@@ -22,6 +23,7 @@ use Tests\TestCase;
  *    transaction-based isolation.
  * 2. Each test method is self-contained: setUp() ensures a clean starting state.
  */
+#[Group('slow')]
 class TenantMigrationTest extends TestCase
 {
     /**
@@ -407,70 +409,8 @@ class TenantMigrationTest extends TestCase
         }
     }
 
-    /**
-     * Test: Running the full DatabaseSeeder through db:seed pipeline.
-     */
-    public function test_database_seeder_full_pipeline(): void
-    {
-        // First, run CentralRolePermissionSeeder and PlanSeeder so we have
-        // the minimum central data to attempt a full db:seed
-        Artisan::call('db:seed', [
-            '--env' => 'testing',
-            '--class' => 'Database\\Seeders\\CentralRolePermissionSeeder',
-        ]);
-        Artisan::call('db:seed', [
-            '--env' => 'testing',
-            '--class' => 'Database\\Seeders\\PlanSeeder',
-        ]);
-
-        // First run of the full DatabaseSeeder (provisions the three canonical
-        // tenants with the lean demo profile).
-        $firstExitCode = Artisan::call('db:seed', [
-            '--env' => 'testing',
-        ]);
-
-        $this->assertSame(0, $firstExitCode,
-            'First db:seed should exit with code 0. Output: '.Artisan::output());
-
-        // Fresh tenants must already have the full schema; the seeder no longer
-        // re-runs tenant migrations after provisioning.
-        Tenant::where('email', 'contacto@empresaabc.com')->firstOrFail()->run(function () {
-            $this->assertTrue(Schema::hasTable('notifications'),
-                'Fresh seeded tenants should have the notifications table.');
-            $this->assertTrue(Schema::hasColumn('products', 'low_stock_threshold'),
-                'Fresh seeded tenants should have late product-threshold migrations.');
-        });
-
-        // Capture baseline counts from key central tables
-        $firstPlansCount = Plan::count();
-        $firstFeaturesCount = PlanFeature::count();
-        $firstPermissionsCount = Permission::count();
-        $firstRolesCount = Role::count();
-
-        // Second run — must be idempotent. TenantSeeder now resolves existing
-        // tenants by domain, so re-seeding reuses them instead of aborting with
-        // "Domain ... is already in use".
-        $secondExitCode = Artisan::call('db:seed', [
-            '--env' => 'testing',
-        ]);
-
-        $this->assertSame(0, $secondExitCode, 'Second db:seed should exit with code 0');
-
-        // Assert counts are identical (idempotent)
-        $this->assertSame($firstPlansCount, Plan::count(),
-            'Plan count should not change after re-running db:seed');
-        $this->assertSame($firstFeaturesCount, PlanFeature::count(),
-            'PlanFeature count should not change after re-running db:seed');
-        $this->assertSame($firstPermissionsCount, Permission::count(),
-            'Permission count should not change after re-running db:seed');
-        $this->assertSame($firstRolesCount, Role::count(),
-            'Role count should not change after re-running db:seed');
-
-        // Verify central tables have expected minimum rows
-        $this->assertGreaterThan(0, Plan::count(), 'Plans should exist after db:seed');
-        $this->assertGreaterThan(0, Permission::count(), 'Permissions should exist after db:seed');
-        $this->assertGreaterThan(0, Role::count(), 'Roles should exist after db:seed');
-    }
+    // Full DatabaseSeeder pipeline/idempotency coverage lives in
+    // Tests\Feature\Seeding\FullSeedPipelineTest (slow group).
 
     protected function tearDown(): void
     {

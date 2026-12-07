@@ -5,10 +5,15 @@ namespace Tests\Feature;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
 
 /**
  * Test central migration up/down operations.
+ *
+ * Grouped as `slow` because every test drops and recreates the central schema
+ * with DDL; `composer test:fast` skips it while `composer test:slow` and CI
+ * still run it.
  *
  * NOTE: This test does NOT use the RefreshDatabase trait because
  * the test methods call migrate:fresh and migrate:rollback directly,
@@ -20,6 +25,7 @@ use Tests\TestCase;
  * to ensure a clean starting state, then performs its migration
  * operations.
  */
+#[Group('slow')]
 class MigrationUpDownTest extends TestCase
 {
     /**

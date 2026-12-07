@@ -78,133 +78,133 @@ jobs:
       matrix:
         # Shards are balanced by summed per-file time from a full local run.
         # Regenerate with the timings in storage/logs/junit-*.xml (bin-pack
-        # largest-first) whenever classes are added/removed. Shard 1 remains a
-        # single file: SubscriptionTest is still the slowest file (~390s) even
-        # after capping the plan limits used by its seeder test; the other
-        # shards are ~300–345s, so moving files would not lower the critical path.
+        # largest-first) whenever classes are added/removed. The guard job
+        # below fails if a *Test.php file is unassigned or assigned twice.
         include:
           - shard: 1
-            files: "tests/Feature/SubscriptionTest.php"
-          - shard: 2
             files: >-
-              tests/Feature/Admin/AdminSystemEndpointProtectionTest.php
-              tests/Feature/Admin/AdminWriteProtectionTest.php
-              tests/Feature/Admin/CentralRolePermissionSeederTest.php
-              tests/Feature/Admin/LimitedStaffDashboardAccessTest.php
-              tests/Feature/Admin/PermissionConsoleCommandTest.php
               tests/Feature/Admin/SanctumApiTokenTest.php
+              tests/Feature/Admin/TenantAuxiliaryEndpointsTest.php
               tests/Feature/Admin/TenantDomainTest.php
-              tests/Feature/Admin/TenantRestoreTest.php
-              tests/Feature/FeatureFlagTest.php
+              tests/Feature/Admin/TenantLifecycleTest.php
+              tests/Feature/CheckTenantStateTest.php
+              tests/Feature/ExportServiceTest.php
+              tests/Feature/ModelConnectionContractTest.php
               tests/Feature/Observers/OrderObserverTest.php
-              tests/Feature/Observers/ProductObserverTest.php
-              tests/Feature/PermissionEdgeCasesTest.php
               tests/Feature/PlanCopyTest.php
               tests/Feature/PlanGatingTest.php
-              tests/Feature/SecurityTest.php
-              tests/Feature/SeederIdempotencyTest.php
-              tests/Feature/Shared/DevStackTest.php
-              tests/Feature/StaffManagementTest.php
-              tests/Feature/Tenant/Auth/EmailVerificationGateTest.php
-              tests/Feature/Tenant/Auth/JwtTenantScopeTest.php
-              tests/Feature/Tenant/Auth/PasswordUpdateTest.php
-              tests/Feature/Tenant/Auth/UserEmailUniquenessTest.php
-              tests/Feature/Tenant/BillingSettingsTest.php
-              tests/Feature/Tenant/BillingUpgradeTest.php
-              tests/Feature/Tenant/DeleteTenantStorageSkeletonTest.php
-              tests/Feature/Tenant/Impersonation/EntryTest.php
-              tests/Feature/Tenant/ProfileTest.php
-              tests/Feature/TenantPermissionIsolationTest.php
-              tests/Unit/Billing/PaymentGatewayFactoryTest.php
-              tests/Unit/Billing/ResourceEnforcementStrategiesTest.php
-              tests/Unit/Billing/TenantPaymentCardProjectorTest.php
-              tests/Unit/Models/CategoryTest.php
-              tests/Unit/PaymentMethodModelTest.php
-              tests/Unit/Shared/DashboardUpdatedTest.php
-          - shard: 3
-            files: >-
-              tests/Feature/Admin/AdminProfileTest.php
-              tests/Feature/Admin/DashboardStatsTest.php
-              tests/Feature/Admin/ImpersonationTest.php
-              tests/Feature/Admin/StaffPermissionAssignmentTest.php
-              tests/Feature/Admin/TenantAuxiliaryEndpointsTest.php
-              tests/Feature/Billing/CashierIntegrationTest.php
-              tests/Feature/CheckTenantStateTest.php
-              tests/Feature/ExampleTest.php
-              tests/Feature/ExportControllerTest.php
-              tests/Feature/InertiaComponentExistenceTest.php
-              tests/Feature/MigrationUpDownTest.php
-              tests/Feature/ModelConnectionContractTest.php
-              tests/Feature/PermissionCacheTest.php
               tests/Feature/PlanTest.php
-              tests/Feature/Plans/TenantPlanCacheTest.php
               tests/Feature/Public/RegistrationLocationTest.php
-              tests/Feature/Public/WorkspaceLookupTest.php
               tests/Feature/ResourceUsage/TenantResourceUsageTest.php
-              tests/Feature/RouteRegistrationTest.php
+              tests/Feature/Seeding/FullSeedPipelineTest.php
+              tests/Feature/Tenant/Auth/AuthenticationTest.php
               tests/Feature/Tenant/Auth/EmailVerificationTest.php
               tests/Feature/Tenant/Auth/GoogleOAuthIsolationTest.php
-              tests/Feature/Tenant/Auth/GoogleOAuthTest.php
+              tests/Feature/Tenant/Auth/JwtTenantScopeTest.php
               tests/Feature/Tenant/DashboardTest.php
               tests/Feature/Tenant/ExpireTrialsCommandTest.php
-              tests/Feature/Tenant/Impersonation/EnsureImpersonationValidTest.php
-              tests/Feature/Tenant/Impersonation/GodModeDashboardAccessTest.php
-              tests/Feature/Tenant/Notifications/NotificationDispatcherTest.php
               tests/Feature/Tenant/Notifications/NotificationEndpointsTest.php
+              tests/Feature/Tenant/PruneOrphanTenantsCommandTest.php
+              tests/Feature/Tenant/TenantCacheFlushTest.php
+              tests/Feature/Tenant/TenantProvisioningTest.php
+              tests/Unit/Billing/HandlePlanChangeTest.php
+              tests/Unit/Billing/PlanDowngradeWarningTest.php
+              tests/Unit/HandlesIdempotentSchemaChangesTest.php
+              tests/Unit/Models/CustomerTest.php
+              tests/Unit/Shared/DashboardUpdatedTest.php
+          - shard: 2
+            files: >-
+              tests/Feature/Billing/CashierIntegrationTest.php
+              tests/Feature/Billing/SubscriptionProjectionTest.php
+              tests/Feature/ExportControllerTest.php
+              tests/Feature/FeatureFlagTest.php
+              tests/Feature/PaymentMethodTest.php
+              tests/Feature/PermissionGuardIsolationTest.php
+              tests/Feature/PlanFeatureStandardizationTest.php
+              tests/Feature/Public/TenantRegistrationTest.php
+              tests/Feature/Shared/DevStackTest.php
+              tests/Feature/SubscriptionTest.php
+              tests/Feature/Tenant/Auth/EmailVerificationGateTest.php
+              tests/Feature/Tenant/Auth/GoogleOAuthTest.php
+              tests/Feature/Tenant/Auth/PasswordResetTest.php
+              tests/Feature/Tenant/Auth/UserEmailUniquenessTest.php
+              tests/Feature/Tenant/Billing/PaymentHistoryTest.php
+              tests/Feature/Tenant/BillingSettingsTest.php
+              tests/Feature/Tenant/BillingUpgradeTest.php
+              tests/Feature/Tenant/CreateTenantStorageSkeletonTest.php
+              tests/Feature/Tenant/DeleteTenantStorageSkeletonTest.php
+              tests/Feature/Tenant/Notifications/NotificationDispatcherTest.php
               tests/Feature/Tenant/Notifications/NotificationTriggersTest.php
               tests/Feature/Tenant/Products/ProductManagementTest.php
-              tests/Feature/Tenant/PruneOrphanTenantsCommandTest.php
-              tests/Feature/Tenant/TenantBuilderTest.php
-              tests/Feature/Tenant/TenantCacheFlushTest.php
+              tests/Feature/Tenant/SequentialIdGeneratorTest.php
               tests/Feature/Tenant/TenantRootRouteTest.php
-              tests/Feature/Tenant/TenantStateManagerTest.php
-              tests/Feature/TenantMigrationTest.php
+              tests/Feature/TenantPermissionIsolationTest.php
               tests/Unit/Billing/MercadoPagoAdapterTest.php
-              tests/Unit/Billing/PlanDowngradeWarningTest.php
+              tests/Unit/Billing/ResourceEnforcementFactoryTest.php
+              tests/Unit/Billing/ResourceEnforcementStrategiesTest.php
+          - shard: 3
+            files: >-
+              tests/Feature/Admin/AdminAuthTest.php
+              tests/Feature/Admin/AdminEmailRollbackReleaseTest.php
+              tests/Feature/Admin/AdminReadProtectionTest.php
+              tests/Feature/Admin/CentralRolePermissionSeederTest.php
+              tests/Feature/Admin/GranularPermissionGatingTest.php
+              tests/Feature/Admin/ImpersonationTest.php
+              tests/Feature/Admin/JwtAuthTest.php
+              tests/Feature/Admin/LimitedStaffDashboardAccessTest.php
+              tests/Feature/Admin/PermissionConsoleCommandTest.php
+              tests/Feature/Admin/StaffPermissionAssignmentTest.php
+              tests/Feature/ExchangeRateTest.php
+              tests/Feature/Plans/TenantPlanCacheTest.php
+              tests/Feature/RolePermissionTest.php
+              tests/Feature/RouteRegistrationTest.php
+              tests/Feature/SecurityTest.php
+              tests/Feature/StaffManagementTest.php
+              tests/Feature/SubscriptionPaymentTest.php
+              tests/Feature/Tenant/Auth/PasswordConfirmationTest.php
+              tests/Feature/Tenant/Impersonation/EntryTest.php
+              tests/Feature/Tenant/Impersonation/GodModeDashboardAccessTest.php
+              tests/Feature/Tenant/ProfileTest.php
+              tests/Feature/Tenant/TenantBuilderTest.php
+              tests/Feature/Tenant/TenantRepositoryTest.php
               tests/Unit/Billing/StripePaymentAdapterTest.php
+              tests/Unit/Models/CategoryTest.php
               tests/Unit/Models/OrderItemTest.php
+              tests/Unit/Models/OrderTest.php
               tests/Unit/Models/PaymentTest.php
               tests/Unit/SubdomainGeneratorTest.php
               tests/Unit/TenantReferenceIdTest.php
           - shard: 4
             files: >-
-              tests/Feature/Admin/AdminAuthTest.php
-              tests/Feature/Admin/AdminEmailRollbackReleaseTest.php
-              tests/Feature/Admin/AdminReadProtectionTest.php
-              tests/Feature/Admin/GranularPermissionGatingTest.php
-              tests/Feature/Admin/JwtAuthTest.php
-              tests/Feature/Admin/TenantLifecycleTest.php
-              tests/Feature/ExchangeRateTest.php
-              tests/Feature/ExportServiceTest.php
-              tests/Feature/Observers/UserObserverTest.php
-              tests/Feature/PaymentMethodTest.php
-              tests/Feature/PermissionGuardIsolationTest.php
-              tests/Feature/PlanFeatureStandardizationTest.php
-              tests/Feature/Public/TenantRegistrationTest.php
-              tests/Feature/RolePermissionTest.php
-              tests/Feature/SecurityHeadersTest.php
-              tests/Feature/SubscriptionPaymentTest.php
-              tests/Feature/Tenant/Auth/AuthenticationTest.php
-              tests/Feature/Tenant/Auth/PasswordConfirmationTest.php
-              tests/Feature/Tenant/Auth/PasswordResetTest.php
-              tests/Feature/Tenant/Auth/SessionLifetimeTest.php
+              tests/Feature/Admin/AdminProfileTest.php
+              tests/Feature/Admin/AdminSystemEndpointProtectionTest.php
+              tests/Feature/Admin/AdminWriteProtectionTest.php
+              tests/Feature/Admin/DashboardStatsTest.php
+              tests/Feature/Admin/TenantRestoreTest.php
               tests/Feature/Billing/CashierWebhookTest.php
               tests/Feature/Billing/StripeWebhookTest.php
-              tests/Feature/Billing/SubscriptionProjectionTest.php
-              tests/Feature/Tenant/Billing/PaymentHistoryTest.php
+              tests/Feature/ExampleTest.php
+              tests/Feature/InertiaComponentExistenceTest.php
+              tests/Feature/MigrationUpDownTest.php
+              tests/Feature/Observers/ProductObserverTest.php
+              tests/Feature/Observers/UserObserverTest.php
+              tests/Feature/PermissionCacheTest.php
+              tests/Feature/PermissionEdgeCasesTest.php
+              tests/Feature/Public/WorkspaceLookupTest.php
+              tests/Feature/SecurityHeadersTest.php
+              tests/Feature/SeederIdempotencyTest.php
+              tests/Feature/Tenant/Auth/PasswordUpdateTest.php
+              tests/Feature/Tenant/Auth/SessionLifetimeTest.php
               tests/Feature/Tenant/CollectTenantMetricsTest.php
-              tests/Feature/Tenant/CreateTenantStorageSkeletonTest.php
               tests/Feature/Tenant/DatabaseServiceTest.php
+              tests/Feature/Tenant/Impersonation/EnsureImpersonationValidTest.php
               tests/Feature/Tenant/PathIdentificationTest.php
-              tests/Feature/Tenant/SequentialIdGeneratorTest.php
-              tests/Feature/Tenant/TenantProvisioningTest.php
-              tests/Feature/Tenant/TenantRepositoryTest.php
-              tests/Unit/Billing/HandlePlanChangeTest.php
-              tests/Unit/Billing/ResourceEnforcementFactoryTest.php
-              tests/Unit/HandlesIdempotentSchemaChangesTest.php
-              tests/Unit/Models/CustomerTest.php
-              tests/Unit/Models/OrderTest.php
+              tests/Feature/Tenant/TenantStateManagerTest.php
+              tests/Feature/TenantMigrationTest.php
+              tests/Unit/Billing/PaymentGatewayFactoryTest.php
+              tests/Unit/Billing/TenantPaymentCardProjectorTest.php
               tests/Unit/Models/ProductTest.php
+              tests/Unit/PaymentMethodModelTest.php
 
     services:
       mysql:

@@ -13,20 +13,21 @@ use App\Models\Plan;
 use App\Models\PlanFeature;
 use App\Models\Product;
 use App\Models\Setting;
-use App\Models\Tenant;
 use App\Models\User;
 use App\Models\Warehouse;
 use Database\Seeders\Tenant\TenantDataSeeder;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /**
- * Test that seeders are idempotent — running them multiple times
+ * Test that individual seeders are idempotent — running them multiple times
  * does not create duplicate rows.
+ *
+ * The expensive full DatabaseSeeder pipeline is covered once, as a `slow`
+ * integration test, in Tests\Feature\Seeding\FullSeedPipelineTest.
  *
  * NOTE: This test does NOT use the RefreshDatabase trait because
  * the test methods call db:seed and migrate:fresh directly, which
@@ -147,69 +148,6 @@ class SeederIdempotencyTest extends TestCase
             'Plan count should not change after re-running PlanSeeder');
         $this->assertSame($firstFeaturesCount, $secondFeaturesCount,
             'PlanFeature count should not change after re-running PlanSeeder');
-    }
-
-    /**
-     * ✅ Test: Running the full db:seed twice produces the same row counts in key tables.
-     *
-     * This tests that all seeders combined are idempotent — no duplicate rows
-     * should be created on subsequent runs. It also asserts the provisioned
-     * tenants are reused (same ids) rather than re-created.
-     */
-    public function test_full_db_seed_is_idempotent(): void
-    {
-        // First full seed run. This provisions real tenant databases via
-        // TenantSeeder; the test environment provides the required infra.
-        $firstExitCode = Artisan::call('db:seed', [
-            '--env' => 'testing',
-        ]);
-
-        $this->assertSame(0, $firstExitCode,
-            'First db:seed should exit with code 0. Output: '.Artisan::output());
-
-        // Capture baseline counts from key tables
-        $firstCounts = $this->captureKeyTableCounts();
-        $firstTenantIds = Tenant::withTrashed()->pluck('id')->sort()->values()->all();
-
-        // Fresh tenants must already have the full schema. Regression guard for
-        // removing TenantSeeder's redundant migrateTenant() call — migrations
-        // come from provisioning/the cloned template, not from the seeder.
-        Tenant::where('email', 'contacto@empresaabc.com')->firstOrFail()->run(function () {
-            $this->assertTrue(Schema::hasTable('notifications'),
-                'Fresh seeded tenants should have the notifications table.');
-            $this->assertTrue(Schema::hasColumn('products', 'low_stock_threshold'),
-                'Fresh seeded tenants should have late product-threshold migrations.');
-        });
-
-        // Second full seed run — must be idempotent. Regression guard: TenantSeeder
-        // used to re-provision every tenant (it looked them up by slug, not domain),
-        // so the second run aborted with "Domain ... is already in use".
-        $secondExitCode = Artisan::call('db:seed', [
-            '--env' => 'testing',
-        ]);
-
-        $this->assertSame(0, $secondExitCode, 'Second db:seed should exit with code 0');
-
-        $secondCounts = $this->captureKeyTableCounts();
-        $secondTenantIds = Tenant::withTrashed()->pluck('id')->sort()->values()->all();
-
-        // Assert each table count is unchanged
-        foreach ($firstCounts as $table => $count) {
-            $this->assertArrayHasKey($table, $secondCounts,
-                "Table {$table} should be present after second seed run");
-            $this->assertSame(
-                $count,
-                $secondCounts[$table],
-                "Table {$table} count changed after re-running db:seed (was {$count}, now {$secondCounts[$table]})"
-            );
-        }
-
-        // Existing tenants must be reused (same ids), not re-provisioned.
-        $this->assertSame(
-            $firstTenantIds,
-            $secondTenantIds,
-            'Tenant ids must be reused on re-seed — TenantSeeder must resolve existing tenants by domain, not provision duplicates.'
-        );
     }
 
     /**
@@ -575,23 +513,6 @@ class SeederIdempotencyTest extends TestCase
         $this->assertSame(10, Order::count(), 'Orders should reach the demo cap');
 
         $this->forgetTenant();
-    }
-
-    /**
-     * Capture row counts from the key central tables seeded by DatabaseSeeder.
-     *
-     * @return array<string, int>
-     */
-    private function captureKeyTableCounts(): array
-    {
-        return [
-            'plans' => Plan::count(),
-            'plan_features' => PlanFeature::count(),
-            'permissions' => Permission::count(),
-            'roles' => Role::count(),
-            'global_settings' => GlobalSetting::count(),
-            'payment_methods' => PaymentMethod::count(),
-        ];
     }
 
     protected function tearDown(): void
