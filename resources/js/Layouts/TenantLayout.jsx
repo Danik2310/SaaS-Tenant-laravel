@@ -1,6 +1,8 @@
 import React, { useState, useCallback } from 'react';
-import { Link, usePage, router } from '@inertiajs/react';
+import { usePage, router } from '@inertiajs/react';
+import { alpha, useTheme } from '@mui/material/styles';
 import useTenantLogout from '@/hooks/useTenantLogout';
+import Wordmark from '@/Components/BrandLogo';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import InventoryIcon from '@mui/icons-material/Inventory';
 import CategoryIcon from '@mui/icons-material/Category';
@@ -35,6 +37,16 @@ const TenantLayout = React.memo(function TenantLayout({ children }) {
     const permissions = auth?.permissions ?? [];
     const [collapsed, setCollapsed] = useState(false);
     const [mobileOpen, setMobileOpen] = useState(false);
+    const { palette } = useTheme();
+
+    const white = palette.common.white;
+    const ink = palette.ink.main;
+    const inkSoft = palette.ink.soft;
+    const brand = palette.brand[500];
+    const line = alpha(white, 0.1);
+    const navMuted = alpha(white, 0.65);
+    const navDim = alpha(white, 0.55);
+    const ledgerRadius = 2;
 
     const isActive = (routeName) => {
         try {
@@ -58,27 +70,50 @@ const TenantLayout = React.memo(function TenantLayout({ children }) {
     const navContent = (
         <>
             <div style={{
-                padding: collapsed ? '16px 12px' : '20px 20px',
-                borderBottom: '1px solid #1e293b',
+                padding: collapsed ? '14px 8px' : '18px 20px',
+                borderBottom: `1px solid ${line}`,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: collapsed ? 'center' : 'space-between',
-                minHeight: 64,
+                gap: 8,
+                minHeight: 68,
             }}>
                 {!collapsed && (
-                    <div>
-                        <div style={{ fontWeight: 700, fontSize: '18px', color: 'white' }}>Tenant</div>
-                        <div style={{ fontSize: '11px', color: '#64748b' }}>Management Console</div>
+                    <div style={{ minWidth: 0 }}>
+                        <Wordmark size={32} />
+                        <div style={{
+                            fontSize: 9,
+                            fontWeight: 700,
+                            color: navDim,
+                            letterSpacing: '0.14em',
+                            marginTop: 4,
+                            textTransform: 'uppercase',
+                        }}>
+                            Workspace console
+                        </div>
                     </div>
                 )}
-                <button onClick={() => setCollapsed(!collapsed)}
+                <button
+                    className="tenant-collapse-toggle"
+                    onClick={() => setCollapsed(!collapsed)}
                     aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                    style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', padding: 4 }}>
-                    <MenuOpenIcon sx={{ transform: collapsed ? 'rotate(180deg)' : 'none', transition: '0.2s' }} />
+                    style={{
+                        alignItems: 'center',
+                        background: 'none',
+                        border: 'none',
+                        color: navDim,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        flexShrink: 0,
+                        justifyContent: 'center',
+                        padding: 4,
+                    }}
+                >
+                    <MenuOpenIcon sx={{ fontSize: 20, transform: collapsed ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s ease' }} />
                 </button>
             </div>
 
-            <nav style={{ flex: 1, padding: '8px 8px', overflowY: 'auto' }}>
+            <nav style={{ flex: 1, padding: '10px 8px', overflowY: 'auto' }}>
                 {Object.entries(
                     navItems
                         .filter((item) => canSee(item, permissions))
@@ -88,14 +123,18 @@ const TenantLayout = React.memo(function TenantLayout({ children }) {
                             return acc;
                         }, {})
                 ).map(([section, items]) => (
-                    <div key={section} style={{ marginBottom: 16 }}>
+                    <div key={section} style={{ marginBottom: 18 }}>
                         {!collapsed && (
                             <div style={{
-                                fontSize: 10, fontWeight: 600, color: '#475569',
-                                padding: '0 8px', marginBottom: 4,
-                                textTransform: 'uppercase', letterSpacing: '0.08em',
+                                color: navDim,
+                                fontSize: 10,
+                                fontWeight: 700,
+                                letterSpacing: '0.14em',
+                                marginBottom: 6,
+                                padding: '0 10px',
+                                textTransform: 'uppercase',
                             }}>
-                                {section}
+                                {sectionLabels[section] ?? section}
                             </div>
                         )}
                         {items.map((item) => (
@@ -109,29 +148,30 @@ const TenantLayout = React.memo(function TenantLayout({ children }) {
                                     alignItems: 'center',
                                     gap: 10,
                                     width: '100%',
-                                    padding: collapsed ? '10px' : '10px 12px',
-                                    background: isItemActive(item) ? '#3b82f6' : 'transparent',
-                                    color: isItemActive(item) ? 'white' : '#94a3b8',
+                                    padding: collapsed ? '10px' : '9px 10px',
+                                    background: isItemActive(item) ? alpha(brand, 0.14) : 'transparent',
+                                    color: isItemActive(item) ? white : navMuted,
                                     border: 'none',
-                                    borderRadius: 8,
+                                    borderRadius: ledgerRadius,
+                                    boxShadow: isItemActive(item) ? `inset 2px 0 0 ${brand}` : 'none',
                                     cursor: 'pointer',
                                     fontWeight: isItemActive(item) ? 600 : 500,
                                     fontSize: 13,
                                     textAlign: 'left',
                                     marginBottom: 2,
                                     justifyContent: collapsed ? 'center' : 'flex-start',
-                                    transition: 'all 0.15s ease',
+                                    transition: 'background-color 150ms ease-out, color 150ms ease-out',
                                 }}
                                 onMouseEnter={(e) => {
                                     if (!isItemActive(item)) {
-                                        e.currentTarget.style.background = '#1e293b';
-                                        e.currentTarget.style.color = '#e2e8f0';
+                                        e.currentTarget.style.background = inkSoft;
+                                        e.currentTarget.style.color = white;
                                     }
                                 }}
                                 onMouseLeave={(e) => {
                                     if (!isItemActive(item)) {
                                         e.currentTarget.style.background = 'transparent';
-                                        e.currentTarget.style.color = '#94a3b8';
+                                        e.currentTarget.style.color = navMuted;
                                     }
                                 }}
                             >
@@ -143,13 +183,13 @@ const TenantLayout = React.memo(function TenantLayout({ children }) {
                 ))}
             </nav>
 
-            <div style={{ padding: collapsed ? '12px' : '16px 20px', borderTop: '1px solid #1e293b' }}>
+            <div style={{ padding: collapsed ? '12px 8px' : '16px 20px', borderTop: `1px solid ${line}` }}>
                 {!collapsed && (
                     <>
-                        <div style={{ fontSize: 13, fontWeight: 600, color: '#e2e8f0', marginBottom: 4 }}>
+                        <div style={{ fontSize: 13, fontWeight: 600, color: white, marginBottom: 4 }}>
                             {auth?.user?.name}
                         </div>
-                        <div style={{ fontSize: 11, color: '#64748b', marginBottom: 12 }}>
+                        <div style={{ fontSize: 11, color: navDim, marginBottom: 12 }}>
                             {auth?.user?.email}
                         </div>
                     </>
@@ -158,11 +198,18 @@ const TenantLayout = React.memo(function TenantLayout({ children }) {
                     onClick={handleLogout}
                     aria-label="Logout"
                     style={{
-                        display: 'flex', alignItems: 'center', gap: 8, width: '100%',
-                        padding: collapsed ? '10px' : '10px 12px',
-                        background: 'transparent', color: '#ef4444',
-                        border: '1px solid #ef444433', borderRadius: 8,
-                        cursor: 'pointer', fontSize: 13, fontWeight: 600,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        width: '100%',
+                        padding: collapsed ? '10px' : '9px 10px',
+                        background: 'transparent',
+                        color: palette.error.light,
+                        border: `1px solid ${alpha(palette.error.light, 0.3)}`,
+                        borderRadius: ledgerRadius,
+                        cursor: 'pointer',
+                        fontSize: 13,
+                        fontWeight: 600,
                         justifyContent: collapsed ? 'center' : 'flex-start',
                     }}
                 >
@@ -174,17 +221,17 @@ const TenantLayout = React.memo(function TenantLayout({ children }) {
     );
 
     return (
-        <div style={{ display: 'flex', minHeight: '100vh', background: '#f8fafc' }}>
+        <div style={{ display: 'flex', minHeight: '100vh', background: palette.background.default }}>
             {/* Mobile overlay */}
             {mobileOpen && (
-                    <div onClick={() => setMobileOpen(false)}
+                <div onClick={() => setMobileOpen(false)}
                     style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 998 }} />
             )}
 
             {/* Mobile sidebar */}
             <aside className="tenant-sidebar-mobile" style={{
                 position: 'fixed', top: 0, left: 0, bottom: 0, width: 260,
-                background: '#0f172a', zIndex: 999,
+                background: ink, zIndex: 999,
                 transform: mobileOpen ? 'translateX(0)' : 'translateX(-100%)',
                 transition: 'transform 0.3s ease',
                 display: 'none',
@@ -195,13 +242,13 @@ const TenantLayout = React.memo(function TenantLayout({ children }) {
             {/* Desktop sidebar */}
             <aside className="tenant-sidebar-desktop" style={{
                 width: sidebarWidth,
-                background: '#0f172a',
-                color: 'white',
+                background: ink,
+                color: white,
                 minHeight: '100vh',
                 display: 'flex',
                 flexDirection: 'column',
                 transition: 'width 0.2s ease',
-                borderRight: '1px solid #1e293b',
+                borderRight: `1px solid ${line}`,
             }}>
                 {navContent}
             </aside>
@@ -214,17 +261,17 @@ const TenantLayout = React.memo(function TenantLayout({ children }) {
                 style={{
                     position: 'fixed', top: 12, left: 12, zIndex: 1000,
                     display: 'none',
-                    background: '#0f172a', color: 'white', border: 'none',
-                    borderRadius: 8, padding: 8, cursor: 'pointer',
+                    background: ink, color: white, border: 'none',
+                    borderRadius: ledgerRadius, padding: 8, cursor: 'pointer',
                 }}
             >
                 <MenuOpenIcon />
             </button>
 
             {/* Main content */}
-            <main style={{ flex: 1, minWidth: 0, padding: '16px 32px' }}>
+            <main style={{ flex: 1, minWidth: 0, padding: '24px 32px' }}>
                 <div style={{ maxWidth: 1280, margin: '0 auto' }}>
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 4 }}>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16 }}>
                         <NotificationsBell />
                     </div>
                     {children}
@@ -238,6 +285,7 @@ const TenantLayout = React.memo(function TenantLayout({ children }) {
                     .tenant-sidebar-desktop { display: none !important; }
                     .tenant-sidebar-mobile { display: block !important; }
                     .tenant-mobile-toggle { display: flex !important; }
+                    .tenant-collapse-toggle { display: none !important; }
                     main { padding: 16px !important; }
                 }
             `}</style>
