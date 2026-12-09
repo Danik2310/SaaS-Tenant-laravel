@@ -182,7 +182,16 @@ pnpm run dev
 php artisan reverb:start
 ```
 
-Tenant subdomains are resolved by host. With `php artisan serve`, tenant sites are reachable at `http://<tenant>.sasapp:8000` after adding the host to your hosts file.
+Tenant subdomains are resolved by host. The default `TENANT_DOMAIN_SUFFIX=sasapp` is a **local-only demo**: it is not a delegated public TLD and only resolves on this machine through Acrylic/hosts. With `php artisan serve`, tenant sites are reachable at `http://<tenant>.sasapp:8000` after adding the host to your hosts file (or a wildcard resolver such as Acrylic). External tenants cannot resolve `.sasapp`.
+
+For any deployment tenants can reach, use a real domain you control:
+
+- Set `APP_URL=https://app.example.com`, `CENTRAL_DOMAINS=app.example.com`, and `TENANT_DOMAIN_SUFFIX=app.example.com` in `.env`. Tenant hosts become `<slug>.app.example.com`.
+- Add DNS `A`/`AAAA` records for `app.example.com` and `*.app.example.com`, plus a TLS certificate covering both.
+- Rebase existing rows: `php artisan tenants:rebase-domains sasapp app.example.com --dry-run`, then run the same command without `--dry-run`.
+- Verify with `php artisan tenants:check-domain --check-dns`.
+
+`tenants:rebase-domains` only touches domains that end in the old suffix, preserves `is_primary` and custom domains, and aborts on collisions.
 
 ## Commands
 
@@ -310,7 +319,7 @@ The seeder pipeline provisions canonical demo tenants (Free, Pro, Enterprise) an
 
 Before deploying:
 
-- Set `APP_URL`, `FRONTEND_URL`, `CENTRAL_DOMAINS`, and tenant domain settings for the real environment.
+- Set `APP_URL`, `FRONTEND_URL`, `CENTRAL_DOMAINS`, and `TENANT_DOMAIN_SUFFIX` for the real environment. Use a real tenant suffix (for example `app.example.com`) with wildcard DNS and TLS; never ship `sasapp` to a public deployment. Run `php artisan tenants:check-domain --check-dns` and rebase stored domains with `tenants:rebase-domains`.
 - Configure separate JWT secrets (`JWT_SECRET` and `JWT_ADMIN_SECRET`) and production database/Redis credentials.
 - Configure queue workers, scheduler (`php artisan schedule:run`), and Reverb/broadcast settings as needed.
 - Configure Stripe keys/webhook secret when billing is enabled.
@@ -324,6 +333,7 @@ pnpm run build
 
 php artisan migrate --force
 php artisan tenants:migrate --force
+php artisan tenants:check-domain --check-dns
 php artisan optimize:clear
 php artisan optimize
 ```

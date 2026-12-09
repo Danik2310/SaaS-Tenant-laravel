@@ -105,6 +105,6 @@ final class WorkspaceAddress
     /** The workspace suffix without hardcoding `sasapp` into the frontend. */
     public static function suffix(): string
     {
-        return strtolower(trim((string) config('tenancy.tenant_domain_suffix', 'sasapp')));
+        return TenantDomain::suffix();
     }
 }

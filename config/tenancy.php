@@ -55,7 +55,15 @@ return [
 
     /**
      * The domain suffix appended to tenant slugs when no explicit domain is provided.
-     * E.g. 'sasapp' makes tenant domains look like: my-tenant.sasapp
+     *
+     * Local demo: `sasapp` (resolved only by an Acrylic/hosts wildcard).
+     * Production: a real domain you control, e.g. `app.example.com`, with
+     * wildcard DNS (`*.app.example.com`) and wildcard TLS. Do not ship
+     * `sasapp` to a public deployment: it is not a delegated TLD, so tenant
+     * hosts return NXDOMAIN for everyone outside this machine.
+     *
+     * After changing this value, rebase the stored rows with
+     * `php artisan tenants:rebase-domains <old> <new>`.
      */
     'tenant_domain_suffix' => env('TENANT_DOMAIN_SUFFIX', 'sasapp'),
 

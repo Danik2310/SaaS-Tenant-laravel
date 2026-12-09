@@ -16,7 +16,7 @@ class SubdomainGenerator
      */
     public function forRequest(array $data): string
     {
-        $suffix = (string) config('tenancy.tenant_domain_suffix', 'sasapp');
+        $suffix = TenantDomain::suffix();
 
         $subdomain = strtolower(trim((string) ($data['subdomain'] ?? '')));
         $subdomain = (string) preg_replace('/\.'.preg_quote($suffix, '/').'$/', '', $subdomain);
@@ -37,7 +37,7 @@ class SubdomainGenerator
         }
 
         $slug = mb_substr($slug, 0, 60);
-        $suffix = (string) config('tenancy.tenant_domain_suffix', 'sasapp');
+        $suffix = TenantDomain::suffix();
 
         $candidate = $slug;
         $i = 2;

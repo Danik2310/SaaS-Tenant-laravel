@@ -230,8 +230,10 @@ signed link.
 
 Locally, the mail reaches Laragon's Mailpit when `.env` sets
 `MAIL_MAILER=smtp` and `MAIL_HOST=127.0.0.1` (SMTP on port 1025, UI on 8025).
-The signed links are rooted at `<slug>.sasapp`, so the Laragon Apache vhost must
-also alias `*.sasapp`; otherwise the button falls through to the default docroot.
+The signed links are rooted at `<slug>.<tenant_domain_suffix>`. Locally that is
+`<slug>.sasapp`, so the Laragon Apache vhost must alias `*.sasapp`; in
+production it must alias the real wildcard (for example
+`*.app.example.com`). Otherwise the button falls through to the default docroot.
 
 The central `/register` flow provisions the tenant and creates the owner through
 [`CreateTenantAdminUser::execute()`](../../app/Tenants/Jobs/CreateTenantAdminUser.php) `:46`,
@@ -253,9 +255,10 @@ same branded mail; send failures are logged and never fail provisioning.
 ### 3.4 Google OAuth (tenant login, joining, and new-workspace signup)
 
 Google runs end to end on a **central** host, because Google only accepts an
-exact redirect URI: a per-tenant callback (`<slug>.sasapp/...`) cannot be
-registered (wildcards are rejected, and plain `http` is refused outside
-loopback). The same two endpoints serve three entry kinds:
+exact redirect URI: a per-tenant callback (`<slug>.sasapp/...` locally,
+`<slug>.app.example.com/...` in production) cannot be registered (wildcards are
+rejected, and plain `http` is refused outside loopback). The same two endpoints
+serve three entry kinds:
 
 | Entry | Entry link | Session marker | May create a tenant user? |
 |---|---|---|---|
@@ -274,7 +277,7 @@ is host-scoped, so an entry link minted for `127.0.0.1` that returns to
 sequenceDiagram
     autonumber
     participant B as Browser
-    participant T as Tenant host (slug.sasapp)
+    participant T as Tenant host (slug.app.example.com)
     participant C as Central host
     participant G as Google
 
@@ -286,7 +289,7 @@ sequenceDiagram
     G-->>B: 302 /auth/google/callback?code=…
     B->>C: GET /auth/google/callback
     C->>C: exchange code, resolve/link the user in the tenant DB
-    C-->>B: 302 <slug>.sasapp/auth/google/complete?signature=… (60 s)
+    C-->>B: 302 <slug>.app.example.com/auth/google/complete?signature=… (60 s)
     B->>T: GET /auth/google/complete  (signed)
     T-->>B: 302 /dashboard + JWT cookie
 ```

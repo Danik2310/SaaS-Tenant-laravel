@@ -101,10 +101,12 @@ jobs:
               tests/Feature/Tenant/Auth/EmailVerificationTest.php
               tests/Feature/Tenant/Auth/GoogleOAuthIsolationTest.php
               tests/Feature/Tenant/Auth/JwtTenantScopeTest.php
+              tests/Feature/Tenant/CheckTenantDomainCommandTest.php
               tests/Feature/Tenant/DashboardTest.php
               tests/Feature/Tenant/ExpireTrialsCommandTest.php
               tests/Feature/Tenant/Notifications/NotificationEndpointsTest.php
               tests/Feature/Tenant/PruneOrphanTenantsCommandTest.php
+              tests/Feature/Tenant/RebaseTenantDomainsCommandTest.php
               tests/Feature/Tenant/TenantCacheFlushTest.php
               tests/Feature/Tenant/TenantProvisioningTest.php
               tests/Unit/Billing/HandlePlanChangeTest.php
@@ -173,6 +175,7 @@ jobs:
               tests/Unit/Models/OrderTest.php
               tests/Unit/Models/PaymentTest.php
               tests/Unit/SubdomainGeneratorTest.php
+              tests/Unit/TenantDomainTest.php
               tests/Unit/TenantReferenceIdTest.php
           - shard: 4
             files: >-

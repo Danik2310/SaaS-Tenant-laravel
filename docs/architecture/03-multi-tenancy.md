@@ -38,6 +38,33 @@ The tenant model, id generator and domain model are wired in
 'central_domains' => explode(',', env('CENTRAL_DOMAINS', '127.0.0.1,localhost')), // :35
 ```
 
+### 1.1 Workspace domain suffix
+
+`config('tenancy.tenant_domain_suffix')` is appended to the workspace label to
+build the tenant host: `acme` + `app.example.com` => `acme.app.example.com`.
+
+- **Local:** `sasapp` is a demo suffix resolved only by an Acrylic/hosts
+  wildcard. It is not a delegated TLD, so public DNS returns `NXDOMAIN` and
+  tenants on other machines cannot open their workspace.
+- **Production:** use a real domain you control, for example
+  `app.example.com`, with `A`/`AAAA` records for `app.example.com` and
+  `*.app.example.com`, and a certificate covering both.
+
+`php artisan tenants:check-domain` reports the configured suffix and prints the
+required records; `--check-dns` probes a random workspace host. In production
+it exits non-zero when the suffix is local-only.
+
+After changing the suffix, rebase the stored rows:
+
+```bash
+php artisan tenants:rebase-domains sasapp app.example.com --dry-run
+php artisan tenants:rebase-domains sasapp app.example.com
+```
+
+Only domains ending in the old suffix change. Custom domains and `is_primary`
+are preserved, and the command aborts before writing if a target already
+exists.
+
 ---
 
 ## 2. Bootstrappers — making Laravel tenant-aware
@@ -77,18 +104,19 @@ flowchart LR
 Tenant routes are wrapped by `InitializeTenancyByDomain` (and
 `PreventAccessFromCentralDomains`), which `TenancyServiceProvider` promotes to
 the **highest middleware priority** so the tenant is known before any middleware
-reads tenant data:
+reads tenant data. The examples below use `app.example.com` as the suffix; local
+dev uses `sasapp` by default.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant C as Client (acme.sasapp)
+    participant C as Client (acme.app.example.com)
     participant MW as InitializeTenancyByDomain
     participant R as routes/tenant.php group
     participant DB as Tenant DB
 
     C->>MW: GET /dashboard
-    MW->>MW: look up Domain("acme.sasapp") → Tenant
+    MW->>MW: look up Domain("acme.app.example.com") → Tenant
     MW->>MW: tenancy()->initialize(tenant)  (bootstrappers)
     MW->>R: continue
     R->>R: tenant.state / auth / jwt.tenant / permissions
