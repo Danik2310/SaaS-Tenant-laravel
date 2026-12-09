@@ -8,11 +8,16 @@ const { reloadMock, pageProps } = vi.hoisted(() => ({
     pageProps: { current: {} },
 }));
 
-vi.mock('@inertiajs/react', () => ({
-    Head: () => null,
-    router: { reload: reloadMock },
-    usePage: () => ({ props: pageProps.current }),
-}));
+vi.mock('@inertiajs/react', async () => {
+    const ReactActual = await import('react');
+
+    return {
+        Head: () => null,
+        Link: ({ children, ...props }) => ReactActual.createElement('a', props, children),
+        router: { reload: reloadMock },
+        usePage: () => ({ props: pageProps.current }),
+    };
+});
 
 vi.mock('@/Layouts/TenantLayout', async () => {
     const ReactActual = await import('react');
@@ -75,7 +80,12 @@ describe('Tenant Dashboard', () => {
     beforeEach(() => {
         vi.useFakeTimers();
         vi.clearAllMocks();
-        pageProps.current = { dashboard_channel: 'tenant-dashboard.acme' };
+        vi.stubGlobal('route', (name) => `/__route/${name}`);
+        pageProps.current = {
+            dashboard_channel: 'tenant-dashboard.acme',
+            auth: { permissions: ['*'] },
+            plan: { features: ['advanced'] },
+        };
         reloadMock.mockImplementation((options) => options?.onFinish?.());
         delete window.Echo;
     });
@@ -83,6 +93,7 @@ describe('Tenant Dashboard', () => {
     afterEach(() => {
         vi.clearAllTimers();
         vi.useRealTimers();
+        vi.unstubAllGlobals();
         delete window.Echo;
     });
 
@@ -102,6 +113,35 @@ describe('Tenant Dashboard', () => {
         expect(reloadMock).not.toHaveBeenCalled();
         expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
         expect(screen.getByText('Widget')).toBeInTheDocument();
+    });
+
+    test('renders ledger controls, quick actions, and the low-stock callout', () => {
+        installEcho();
+
+        renderWithProviders(
+            <Dashboard
+                stats={stats}
+                trends={{}}
+                recentOrders={recentOrders}
+                recentMovements={recentMovements}
+            />,
+        );
+
+        expect(screen.getByLabelText('Search orders by customer or order number')).toBeInTheDocument();
+        expect(screen.getByLabelText('Search movements by product or warehouse')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /paid/i })).toHaveAttribute('aria-pressed', 'false');
+        expect(screen.getByRole('button', { name: /^in$/i })).toHaveAttribute('aria-pressed', 'false');
+        expect(screen.getByRole('link', { name: /add product/i })).toBeInTheDocument();
+        expect(
+            screen.getByText(
+                (content, element) =>
+                    element?.tagName === 'P'
+                    && element.textContent.replace(/\s+/g, ' ').trim()
+                        === '2 products are below the reorder point.',
+            ),
+        ).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /review products/i })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /view all inventory movements/i })).toBeInTheDocument();
     });
 
     test('shows empty states when the first response contains no rows', () => {
@@ -143,6 +183,7 @@ describe('Tenant Dashboard', () => {
         expect(reloadMock).toHaveBeenCalledTimes(1);
         expect(reloadMock).toHaveBeenLastCalledWith({
             only: ['stats', 'trends', 'recentOrders', 'recentMovements'],
+            preserveScroll: true,
             onFinish: expect.any(Function),
         });
 
